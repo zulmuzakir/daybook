@@ -1,13 +1,18 @@
 import { Column, is, SQL, sql } from 'drizzle-orm';
-import type { BatchItem } from 'drizzle-orm/batch';
+import type { BatchItem, BatchResponse } from 'drizzle-orm/batch';
 import type { Db } from '#lib/server/db/index.ts';
 
 export type Stmt = BatchItem<'sqlite'>;
 
 /** Runs statements atomically (D1 batch); no-op for an empty list. */
-export async function runBatch(db: Db, stmts: Stmt[]): Promise<void> {
+export function runBatch<T extends readonly [Stmt, ...Stmt[]]>(
+	db: Db,
+	stmts: T
+): Promise<BatchResponse<T>>;
+export function runBatch(db: Db, stmts: Stmt[]): Promise<void>;
+export async function runBatch(db: Db, stmts: readonly Stmt[]): Promise<unknown> {
 	if (stmts.length === 0) return;
-	await db.batch(stmts as [Stmt, ...Stmt[]]);
+	return db.batch(stmts as readonly [Stmt, ...Stmt[]]);
 }
 
 /** The `n` of a batched `count(*)` query's single row. */

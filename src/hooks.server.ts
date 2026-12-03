@@ -4,6 +4,7 @@ import { type Handle, sequence } from '@sveltejs/kit/hooks';
 import { building } from '$app/env';
 import { env } from 'cloudflare:workers';
 import { createAuth } from '#lib/server/auth.ts';
+import { AUTH_BASE_PATH, limitOAuthStart } from '#lib/server/oauth-limit.ts';
 import { getDb } from '#lib/server/db/index.ts';
 import { instrumentD1, newDbStats, serverTiming } from '#lib/server/db/timing.ts';
 import { isAllowedEmail, parseAllowedEmails } from '#lib/server/allowed-emails.ts';
@@ -39,9 +40,6 @@ function withHeader(response: Response, name: string, value: string): Response {
 
 const handleAuth: Handle = async ({ event, resolve }) => {
 	const started = performance.now();
-	const d1 = env.DB;
-	if (!d1) throw new Error('D1 binding "DB" not found - check d1_databases in wrangler.jsonc');
-
 	// Server-Timing reports the D1 round trips each request makes (DevTools → Network → Timing).
 	const stats = newDbStats();
 	const spans: { name: string; ms: number; desc?: string }[] = [];
@@ -53,6 +51,11 @@ const handleAuth: Handle = async ({ event, resolve }) => {
 		return withHeader(response, 'Server-Timing', serverTiming(spans));
 	};
 
+	const limited = await limitOAuthStart(event, env.OAUTH_START_LIMITER);
+	if (limited) return timed(limited);
+
+	const d1 = env.DB;
+	if (!d1) throw new Error('D1 binding "DB" not found - check d1_databases in wrangler.jsonc');
 	event.locals.db = getDb(instrumentD1(d1, stats));
 	let mark = performance.now();
 	event.locals.auth = createAuth(event.locals.db);
@@ -73,7 +76,8 @@ const handleAuth: Handle = async ({ event, resolve }) => {
 		event.locals.crm = { db: event.locals.db, ownerId: session.user.id };
 	}
 
-	const isPublic = event.url.pathname.startsWith('/api/auth/') || event.route.id === '/login';
+	const isPublic =
+		event.url.pathname.startsWith(`${AUTH_BASE_PATH}/`) || event.route.id === '/login';
 	if (!session && !isPublic) {
 		// A valid Google session whose email left the allowlist gets told why instead of a silent bounce.
 		const location = found ? '/login?error=not_allowed' : '/login';

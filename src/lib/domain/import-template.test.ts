@@ -9,7 +9,7 @@ const TEMPLATE = fileURLToPath(
 	new URL('../../../static/templates/maido-book-import.xlsx', import.meta.url)
 );
 const rules = { leadDays: 3, retryDays: 2, maxAttempts: 3, winbackDays: 30 };
-const today = '2026-11-07';
+const snapshot = { today: '2026-11-07', rules, products: [], existingPhones: [] };
 
 describe('import template', async () => {
 	const sheets = await readXlsxFile(TEMPLATE);
@@ -18,14 +18,14 @@ describe('import template', async () => {
 		expect(sheets.map((s) => s.sheet)).toEqual(['Customer', 'Petunjuk']);
 	});
 	it('has every header the parser looks for and no data rows', () => {
-		expect(mapCustomerSheet(sheets[0].data, today, rules)).toEqual({ rows: [] });
+		expect(mapCustomerSheet(sheets[0].data, snapshot)).toEqual({ rows: [] });
 	});
 	it('has guide examples that import cleanly', () => {
-		const res = mapCustomerSheet(sheets[1].data, today, rules);
+		const res = mapCustomerSheet(sheets[1].data, snapshot);
 		if ('error' in res) throw new Error(`missing ${res.missing.join(', ')}`);
-		expect(res.rows.map((r) => [r.name, r.issue])).toEqual([
-			['Contoh Ayu', null],
-			['Contoh Budi', null]
+		expect(res.rows.map((r) => [r.name, r.status])).toEqual([
+			['Contoh Ayu', 'ready'],
+			['Contoh Budi', 'ready']
 		]);
 		expect(res.rows[0]).toMatchObject({
 			phone: '6281234567890',

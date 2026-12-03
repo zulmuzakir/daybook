@@ -15,13 +15,13 @@
 	import SupplyTrack from '#lib/components/supply-track.svelte';
 	import { addDays, formatDate } from '#lib/domain/dates.ts';
 	import { supplyStatus } from '#lib/domain/follow-up.ts';
-	import { formatPhone, waLink } from '#lib/domain/phone.ts';
+	import { formatPhone } from '#lib/domain/phone.ts';
 	import { customerStatusLabel } from '#lib/labels.ts';
 	import type { ManualOutcome, RuleSettings } from '#lib/domain/types.ts';
 	import { toTemplate } from '#lib/domain/template.ts';
 	import { firstName } from '#lib/format.ts';
 	import { FormAction } from '#lib/form-action.svelte.ts';
-	import { sentToast } from '#lib/follow-up-undo.ts';
+	import { createWhatsAppSend } from '#lib/whatsapp-send.ts';
 	import { dueState, type QueueRowItem } from '#lib/queue.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -100,23 +100,17 @@
 		};
 	});
 
-	const sent = new FormAction(async ({ result, update }) => {
-		if (result.type === 'success' && result.data?.action === 'sent') {
-			sentToast(firstName(item.customer.name), result.data.undo);
+	const sent = createWhatsAppSend(
+		() => ({ followUpId: item.followUpId, message: edited, customer: item.customer }),
+		() => {
 			editing = false;
 			onsent?.();
 		}
-		await update();
-	});
+	);
 	const saveTemplate = new FormAction(async ({ result, update }) => {
 		if (result.type === 'success') toast.success(m.toast_template_saved());
 		await update({ reset: false });
 	});
-
-	// WhatsApp must open synchronously inside the click, or pop-up blockers stop it.
-	function openWhatsApp() {
-		window.open(waLink(item.customer.phone, edited), '_blank', 'noopener');
-	}
 
 	const sendLabel = $derived(
 		waiting ? m.today_resend() : m.queue_send_to({ name: firstName(item.customer.name) })
@@ -130,8 +124,8 @@
 		form={sendFormId}
 		variant="whatsapp"
 		class={cls}
-		disabled={sent.pending}
-		onclick={openWhatsApp}
+		disabled={sent.disabled}
+		aria-busy={sent.pending}
 	>
 		<MessageCircleIcon class="size-[18px]" aria-hidden="true" />
 		{sendLabel}
@@ -218,12 +212,7 @@
 			</AlertDialog.Content>
 		</AlertDialog.Root>
 
-		<!-- The send form holds only the data; its buttons sit in the message section, or in the
-		     bottom bar while editing. -->
-		<form id={sendFormId} method="post" action="?/sent" use:enhance={sent.enhance} class="hidden">
-			<input type="hidden" name="followUpId" value={item.followUpId} />
-			{#if changed}<input type="hidden" name="body" value={edited} />{/if}
-		</form>
+		<form id={sendFormId} method="post" action="?/sent" use:enhance={sent.enhance} hidden></form>
 
 		<!-- Picking an outcome folds the message (and the snooze) away while the outcome's details
 		     slide open below; cancelling brings them back the same way. -->
@@ -258,13 +247,12 @@
 						<Textarea
 							bind:value={edited}
 							rows={5}
-							maxlength={1000}
 							aria-label={m.queue_message_label()}
 							class="h-[132px] min-h-0 resize-none rounded-[8px] border-field-active px-3.5 py-3 text-[14.5px] leading-[22px] ring-3 ring-ring focus-visible:ring-3"
 						/>
 						<div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
 							<span class="text-ui text-muted-foreground num">
-								{m.queue_char_count({ count: edited.length })}
+								{m.queue_char_count({ count: edited.trim().length })}
 							</span>
 							<div class="-mr-2.5 flex gap-1">
 								<Button

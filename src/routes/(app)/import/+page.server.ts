@@ -2,22 +2,18 @@ import { fail } from '@sveltejs/kit';
 import * as v from 'valibot';
 import { todayIso } from '#lib/domain/dates.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { customerPhonesQuery, importCustomers, importRowsSchema } from '#lib/server/crm/import.ts';
-import { rulesQuery, toRules } from '#lib/server/crm/settings.ts';
+import { getImportSnapshot, importCustomers, importRowsSchema } from '#lib/server/crm/import.ts';
 import type { Actions, PageServerLoad } from './$types';
 import { requireCrm } from '#lib/server/crm/scope.ts';
 
-export const load: PageServerLoad = async ({ locals }) => {
+export const load = (async ({ locals }) => {
 	const crm = requireCrm(locals);
 
-	const [ruleRows, phoneRows] = await crm.db.batch([rulesQuery(crm), customerPhonesQuery(crm)]);
 	return {
-		rules: toRules(ruleRows),
-		existingPhones: phoneRows.map((r) => r.phone),
-		today: todayIso(),
+		...(await getImportSnapshot(crm)),
 		title: m.import_title()
 	};
-};
+}) satisfies PageServerLoad;
 
 export const actions: Actions = {
 	default: async ({ request, locals }) => {
@@ -37,6 +33,9 @@ export const actions: Actions = {
 		if (!parsed.success) return fail(400, { invalid: true });
 
 		const result = await importCustomers(crm, parsed.output, todayIso());
+		if (result.kind === 'invalid_dates') return fail(400, { dateErrors: result.dateErrors });
+		if (result.kind === 'review')
+			return fail(409, { changedLines: result.changedLines, snapshot: result.snapshot });
 		if (result.imported === 0) return fail(400, { empty: true });
 		const count = (k: string) => {
 			const n = Number(form.get(k));

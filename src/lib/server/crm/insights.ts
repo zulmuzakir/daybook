@@ -7,8 +7,6 @@ import type { FollowUpOutcome } from '#lib/domain/types.ts';
 import { customerStatusCountsQuery, toCustomerStatusCounts } from './customers.ts';
 import { queueQuery, toQueue } from './follow-ups.ts';
 
-/** An order counts toward the conversion if its customer got a WhatsApp message in the 14 days
- * up to and including its order date (Asia/Jakarta). */
 const CONVERSION_WINDOW_DAYS = 14;
 
 const jakartaMidnight = (iso: string) => new Date(Date.parse(iso + 'T00:00:00+07:00'));
@@ -18,6 +16,39 @@ const shiftMonth = (iso: string, n: number) => {
 	const [y, m] = iso.split('-').map(Number);
 	return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 10);
 };
+
+/** A contacted customer converts on any order from the contact day through day 14, inclusive. */
+function contactCohortQuery(crm: CrmScope, start: Date, end: Date, today: string) {
+	const customerId = sql`${activity}.${sql.identifier('customer_id')}`;
+	const ownerId = sql`${activity}.${sql.identifier('owner_id')}`;
+	const contactDay = sql`date(${activity}.${sql.identifier('created_at')} / 1000.0, 'unixepoch', '+7 hours')`;
+	const qualifyingOrder = sql`exists (
+		select 1 from ${customerOrder} o
+		where o.owner_id = ${ownerId} and o.customer_id = ${customerId}
+			and o.order_date between ${contactDay} and date(${contactDay}, ${`+${CONVERSION_WINDOW_DAYS} days`})
+			and o.order_date <= ${today}
+	)`;
+	return crm.db
+		.select({
+			messages: sql<number>`count(*)`.as('messages'),
+			contacted: sql<number>`count(distinct ${customerId})`.as('contacted'),
+			converted:
+				sql<number>`count(distinct case when ${qualifyingOrder} then ${customerId} end)`.as(
+					'converted'
+				),
+			lastContactDay: sql<string | null>`max(${contactDay})`.as('last_contact_day')
+		})
+		.from(activity)
+		.where(
+			owned(
+				crm,
+				activity.ownerId,
+				eq(activity.type, 'wa_sent'),
+				gte(activity.createdAt, start),
+				lt(activity.createdAt, end)
+			)
+		);
+}
 
 export async function getInsights(crm: CrmScope, today: string, month: string) {
 	const { db } = crm;
@@ -53,9 +84,8 @@ export async function getInsights(crm: CrmScope, today: string, month: string) {
 		monthRows,
 		previousRows,
 		repeatRows,
-		convertedRows,
 		buyerRows,
-		contactRows,
+		cohortRows,
 		outcomeRows,
 		statusRows,
 		history,
@@ -90,33 +120,12 @@ export async function getInsights(crm: CrmScope, today: string, month: string) {
 				)
 			),
 		db
-			.select({ n: sql<number>`count(*)` })
-			.from(customerOrder)
-			.where(
-				and(
-					inMonth,
-					// created_at is epoch ms; 25200 s shifts UTC midnight to Jakarta midnight.
-					sql`exists (select 1 from activity a where a.owner_id = ${customerOrder}.${sql.identifier('owner_id')} and a.customer_id = ${customerOrder}.${sql.identifier('customer_id')} and a.type = 'wa_sent' and a.created_at >= (unixepoch(${customerOrder}.${sql.identifier('order_date')}, ${`-${CONVERSION_WINDOW_DAYS} days`}) - 25200) * 1000 and a.created_at < (unixepoch(${customerOrder}.${sql.identifier('order_date')}, '+1 day') - 25200) * 1000)`
-				)
-			),
-		db
 			.select({
 				buyers: sql<number>`count(*)`,
 				repeaters: sql<number>`coalesce(sum(${perBuyer.c} >= 2), 0)`
 			})
 			.from(perBuyer),
-		db
-			.select({ n: sql<number>`count(*)` })
-			.from(activity)
-			.where(
-				owned(
-					crm,
-					activity.ownerId,
-					eq(activity.type, 'wa_sent'),
-					gte(activity.createdAt, startMs),
-					lt(activity.createdAt, endMs)
-				)
-			),
+		contactCohortQuery(crm, startMs, endMs, today),
 		db
 			.select({ outcome: followUp.outcome, n: sql<number>`count(*)` })
 			.from(followUp)
@@ -155,8 +164,7 @@ export async function getInsights(crm: CrmScope, today: string, month: string) {
 	const [monthRow] = monthRows;
 	const [previousRow] = previousRows;
 	const [repeatRow] = repeatRows;
-	const [convertedRow] = convertedRows;
-	const [contactRow] = contactRows;
+	const [cohort] = cohortRows;
 	const buyers = buyerRows[0]?.buyers ?? 0;
 	const repeaters = buyerRows[0]?.repeaters ?? 0;
 
@@ -179,8 +187,10 @@ export async function getInsights(crm: CrmScope, today: string, month: string) {
 		dailyRevenue.push({ date: d, revenue: revenueByDate.get(d) ?? 0 });
 
 	const ordersThisMonth = monthRow?.n ?? 0;
-	const contactsThisMonth = contactRow?.n ?? 0;
-	const convertedOrdersThisMonth = convertedRow?.n ?? 0;
+	const contactedCustomersThisMonth = cohort?.contacted ?? 0;
+	const convertedCustomersThisMonth = cohort?.converted ?? 0;
+	const conversionProvisional =
+		!!cohort?.lastContactDay && addDays(cohort.lastContactDay, CONVERSION_WINDOW_DAYS) >= today;
 
 	const winback = [...queue.overdue, ...queue.today]
 		.filter((item) => item.kind === 'winback')
@@ -215,10 +225,14 @@ export async function getInsights(crm: CrmScope, today: string, month: string) {
 		previousRevenue: previousRow?.revenue ?? 0,
 		repeatOrdersThisMonth: repeatRow?.n ?? 0,
 		repeatCustomerRate: buyers ? repeaters / buyers : null,
-		contactsThisMonth,
+		contactsThisMonth: cohort?.messages ?? 0,
 		outcomesThisMonth: outcomes,
-		convertedOrdersThisMonth,
-		conversion: contactsThisMonth ? convertedOrdersThisMonth / contactsThisMonth : null,
+		contactedCustomersThisMonth,
+		convertedCustomersThisMonth,
+		conversion: contactedCustomersThisMonth
+			? convertedCustomersThisMonth / contactedCustomersThisMonth
+			: null,
+		conversionProvisional,
 		dailyRevenue,
 		winback,
 		customersByStatus: byStatus,

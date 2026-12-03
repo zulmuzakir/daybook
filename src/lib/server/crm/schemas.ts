@@ -1,6 +1,7 @@
 import * as v from 'valibot';
 import { CUSTOMER_STATUSES, FOLLOW_UP_KINDS, MANUAL_OUTCOMES } from '#lib/domain/types.ts';
 import { FIELD_RANGES as R } from '#lib/domain/limits.ts';
+import { whatsAppMessage } from '#lib/domain/whatsapp-message.ts';
 import { checkbox, int, isoDate, optInt, optIsoDate, optStr, phone, str } from './form.ts';
 
 export const customerSchema = v.object({
@@ -79,8 +80,7 @@ export const undoSentSchema = v.object({
 });
 export const undoResendSchema = v.object({ followUpId: str(100), activityId: str(100) });
 export const scheduleSchema = v.object({ customerId: str(100), dueDate: isoDate });
-export const sentSchema = v.object({ followUpId: str(100), body: optStr(1000) });
-export const resendSchema = v.object({ followUpId: str(100), body });
+export const sendSchema = v.object({ followUpId: str(100), body: whatsAppMessage });
 export const saveTemplateSchema = v.object({
 	kind: v.picklist(FOLLOW_UP_KINDS),
 	body

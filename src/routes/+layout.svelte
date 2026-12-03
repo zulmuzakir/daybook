@@ -43,6 +43,8 @@
      above the 72px bottom nav on phones. -->
 <Toaster
 	position="bottom-center"
+	closeButtonAriaLabel={m.close()}
+	pauseWhenPageIsHidden
 	offset={{ bottom: '24px' }}
 	mobileOffset={{ bottom: 'calc(72px + env(safe-area-inset-bottom) + 12px)' }}
 	class="md:!left-[calc(50%+42px)] xl:!left-[calc(50%+116px)]"

@@ -11,6 +11,7 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { sveltekitCookies } from 'better-auth/svelte-kit';
 import { getRequestEvent } from '$app/server';
 import { isAllowedEmail, parseAllowedEmails } from '#lib/server/allowed-emails.ts';
+import { AUTH_BASE_PATH } from '#lib/server/oauth-limit.ts';
 import type { Db } from '#lib/server/db/index.ts';
 
 const allowed = parseAllowedEmails(ALLOWED_EMAILS);
@@ -18,14 +19,13 @@ const allowed = parseAllowedEmails(ALLOWED_EMAILS);
 export const createAuth = (db: Db) =>
 	betterAuth({
 		baseURL: ORIGIN,
+		basePath: AUTH_BASE_PATH,
 		secret: BETTER_AUTH_SECRET,
 		database: drizzleAdapter(db, { provider: 'sqlite' }),
 		// createAuth runs per request; skip the per-instance schema introspection (migrations own the schema)
 		advanced: { database: { validateSchema: false } },
-		// Reads the session from a signed cookie for 5 minutes instead of 2 D1 queries per request.
-		// The hook still checks the allowlist on every request; a revoked session or a renamed user
-		// shows up within those 5 minutes.
-		session: { cookieCache: { enabled: true, maxAge: 5 * 60 } },
+		// Protected requests must check the live session in D1.
+		session: { cookieCache: { enabled: false } },
 		socialProviders: {
 			google: {
 				clientId: GOOGLE_CLIENT_ID,

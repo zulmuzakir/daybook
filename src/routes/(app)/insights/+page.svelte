@@ -28,6 +28,10 @@
 	});
 	const monthName = $derived(formatMonth(data.month, lang, 'long'));
 	const digits = $derived(new Intl.NumberFormat(locale));
+	const conversionCounts = $derived({
+		converted: digits.format(ins.convertedCustomersThisMonth),
+		contacted: digits.format(ins.contactedCustomersThisMonth)
+	});
 	const pctFormat = $derived(
 		new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 })
 	);
@@ -135,7 +139,8 @@
 	value: string,
 	sub: string,
 	subShort: string,
-	strong = false
+	strong = false,
+	note = ''
 )}
 	<div class={KPI}>
 		<span class="text-[13px] font-medium text-muted-foreground">
@@ -150,6 +155,9 @@
 			>
 				<span class="md:hidden">{subShort}</span><span class="hidden md:inline">{sub}</span>
 			</span>
+		{/if}
+		{#if note}
+			<span class="text-[13px] leading-[18px] text-muted-foreground">{note}</span>
 		{/if}
 	</div>
 {/snippet}
@@ -204,14 +212,10 @@
 				m.insights_conversion(),
 				m.insights_conversion_short(),
 				pct(ins.conversion),
-				m.insights_conversion_sub({
-					orders: ins.convertedOrdersThisMonth,
-					messages: ins.contactsThisMonth
-				}),
-				m.insights_conversion_sub_short({
-					orders: ins.convertedOrdersThisMonth,
-					messages: ins.contactsThisMonth
-				})
+				ins.conversion === null ? '' : m.insights_conversion_sub(conversionCounts),
+				ins.conversion === null ? '' : m.insights_conversion_sub_short(conversionCounts),
+				false,
+				ins.conversionProvisional ? m.insights_conversion_provisional() : ''
 			)}
 		</section>
 

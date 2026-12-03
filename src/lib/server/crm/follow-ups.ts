@@ -16,7 +16,7 @@ import { renderTemplate, type TemplateVars } from '#lib/domain/template.ts';
 import type { CustomerStatus, FollowUpKind, ManualOutcome } from '#lib/domain/types.ts';
 import { batchSafe, runBatch, type Stmt } from './batch.ts';
 import { latestOrderOn, productOrderOn, toLastOrder, type LastOrder } from './customers.ts';
-import { getRules, templatesQuery } from './settings.ts';
+import { getRules } from './settings.ts';
 
 const jakartaMidnight = (iso: string) => new Date(Date.parse(iso + 'T00:00:00+07:00'));
 
@@ -245,13 +245,6 @@ export function toMessageContext(
 	};
 }
 
-export async function messageContext(crm: CrmScope) {
-	const [templates, firstProduct] = await crm.db.batch([
-		templatesQuery(crm),
-		defaultProductQuery(crm)
-	]);
-	return toMessageContext(templates, firstProduct);
-}
 export type MessageContext = ReturnType<typeof toMessageContext>;
 
 export function templateVars(
@@ -291,53 +284,48 @@ async function getOpen(crm: CrmScope, followUpId: string) {
 }
 
 /** Logs the exact message the UI opened in WhatsApp. */
-export async function markSent(
-	crm: CrmScope,
-	followUpId: string,
-	csName: string,
-	body?: string | null
-) {
-	const { db, ownerId } = crm;
+export async function markSent(crm: CrmScope, followUpId: string, body: string): Promise<SentUndo> {
+	const { db } = crm;
 	const fu = await getOpen(crm, followUpId);
-	const [cust, last, ctx] = await Promise.all([
-		db
-			.select()
-			.from(customer)
-			.where(owned(crm, customer.ownerId, eq(customer.id, fu.customerId)))
-			.get(),
-		db
-			.select({ productName: product.name })
-			.from(customerOrder)
-			.innerJoin(product, productOrderOn)
-			.where(owned(crm, customerOrder.ownerId, eq(customerOrder.customerId, fu.customerId)))
-			.orderBy(sql`${customerOrder.orderDate} desc, ${customerOrder.createdAt} desc`)
-			.limit(1)
-			.get(),
-		messageContext(crm)
-	]);
-	if (!cust) error(404);
 	const activityId = crypto.randomUUID();
-	await runBatch(db, [
+	const contactedAt = new Date();
+	const stillCurrent = owned(
+		crm,
+		followUp.ownerId,
+		eq(followUp.id, fu.id),
+		eq(followUp.status, 'open'),
+		fu.contactedAt ? eq(followUp.contactedAt, fu.contactedAt) : isNull(followUp.contactedAt)
+	);
+	// The follow-up can close or receive another send between the read and the write batch.
+	const [logged] = await runBatch(db, [
 		db
-			.update(followUp)
-			.set({ contactedAt: new Date() })
-			.where(owned(crm, followUp.ownerId, eq(followUp.id, fu.id))),
-		db.insert(activity).values({
-			id: activityId,
-			ownerId,
-			customerId: fu.customerId,
-			type: 'wa_sent',
-			body: body ?? messageFor(ctx, fu, cust, last ?? null, csName),
-			followUpId: fu.id,
-			userId: ownerId
-		})
+			.insert(activity)
+			.select(
+				db
+					.select({
+						id: sql<string>`${activityId}`.as('id'),
+						ownerId: followUp.ownerId,
+						customerId: followUp.customerId,
+						type: sql<'wa_sent'>`'wa_sent'`.as('type'),
+						outcome: sql`null`.as('outcome'),
+						body: sql<string>`${body}`.as('body'),
+						followUpId: followUp.id,
+						orderId: sql`null`.as('order_id'),
+						userId: followUp.ownerId,
+						createdAt: sql<Date>`${contactedAt.getTime()}`.as('created_at')
+					})
+					.from(followUp)
+					.where(stillCurrent)
+			)
+			.returning({ id: activity.id }),
+		db.update(followUp).set({ contactedAt }).where(stillCurrent)
 	]);
-	const undo: SentUndo = {
+	if (logged.length === 0) error(409);
+	return {
 		followUpId: fu.id,
 		activityId,
-		previousContactedAt: fu.contactedAt ? fu.contactedAt.getTime() : null
+		previousContactedAt: fu.contactedAt?.getTime() ?? null
 	};
-	return undo;
 }
 
 /** What the client sends back to reverse a send that was logged by mistake. */

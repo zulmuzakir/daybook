@@ -105,7 +105,7 @@ export const customerOrder = sqliteTable(
 			'customer_order_owned_actor',
 			sql`${t.createdBy} IS NULL OR ${t.createdBy} = ${t.ownerId}`
 		),
-		// Covers the "latest order" lookup (order_date desc, created_at desc) without a sort.
+		// Narrows the latest-order lookup to one customer and orders its date and timestamp.
 		index('customer_order_customer_idx').on(t.ownerId, t.customerId, t.orderDate, t.createdAt),
 		index('customer_order_date_idx').on(t.ownerId, t.orderDate),
 		index('customer_order_product_idx').on(t.ownerId, t.productId)

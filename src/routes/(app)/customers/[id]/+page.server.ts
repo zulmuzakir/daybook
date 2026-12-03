@@ -1,7 +1,6 @@
 import { error, fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { todayIso } from '#lib/domain/dates.ts';
-import { waLink } from '#lib/domain/phone.ts';
 import { addNote, customerDetailQueries, toCustomerDetail } from '#lib/server/crm/customers.ts';
 import { parseForm } from '#lib/server/crm/form.ts';
 import { followUpActions } from '#lib/server/crm/follow-up-actions.ts';
@@ -46,7 +45,6 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 				contactedAt: openFollowUp.contactedAt,
 				message,
 				vars: templateVars(ctx, c, lastOrder, csName),
-				waUrl: waLink(c.phone, message),
 				customer: {
 					id: c.id,
 					name: c.name,

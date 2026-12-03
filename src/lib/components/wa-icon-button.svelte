@@ -6,15 +6,16 @@
 
 	let {
 		href,
+		type = 'button',
 		label,
 		text,
 		filled = false,
-		onclick,
 		disabled = false,
 		external = true,
 		class: className
 	}: {
-		href: string;
+		href?: string;
+		type?: 'button' | 'submit';
 		/** Accessible name: says what the tap does. */
 		label: string;
 		/** Visible label ("Kirim") from md up. With it the button is a green outline with a speech
@@ -22,7 +23,6 @@
 		text?: string;
 		/** Solid green, for the selected row. */
 		filled?: boolean;
-		onclick?: () => void;
 		/** While the send is being logged, a second tap neither reopens WhatsApp nor logs again. */
 		disabled?: boolean;
 		/** `false` for an in-app link (Ringkasan opens the queue on that customer). */
@@ -33,15 +33,16 @@
 
 <!-- eslint-disable svelte/no-navigation-without-resolve -- callers pass already-resolved hrefs -->
 
-<a
-	{href}
-	onclick={(e) => {
-		if (disabled) e.preventDefault();
-		else onclick?.();
-	}}
+<svelte:element
+	this={href ? 'a' : 'button'}
+	href={disabled ? undefined : href}
+	type={href ? undefined : type}
+	disabled={!href && disabled ? true : undefined}
+	role={href && disabled ? 'link' : undefined}
+	tabindex={href && disabled ? -1 : undefined}
 	aria-disabled={disabled || undefined}
-	target={external ? '_blank' : undefined}
-	rel={external ? 'noopener' : undefined}
+	target={href && external ? '_blank' : undefined}
+	rel={href && external ? 'noopener' : undefined}
 	aria-label={label}
 	class={cn(
 		'inline-flex size-11 shrink-0 items-center justify-center gap-2 rounded-lg border transition-[color,background-color,border-color,scale] duration-(--motion-fast) outline-none focus-visible:ring-3 focus-visible:ring-ring active:scale-95 aria-disabled:opacity-45 aria-disabled:active:scale-100',
@@ -60,4 +61,4 @@
 	{:else}
 		<WhatsappIcon class="size-[17px]" />
 	{/if}
-</a>
+</svelte:element>

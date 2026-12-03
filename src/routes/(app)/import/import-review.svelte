@@ -3,29 +3,29 @@
 	import {
 		chipClass,
 		lastOrderDate,
-		planDate,
 		planLine,
 		PREVIEW_PAGE,
 		SAMPLE_ROWS,
 		statusLabel,
-		type Preview,
-		type RowStatus
+		type Preview
 	} from './import-model.ts';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
-	import type { ImportRow } from '#lib/domain/import-sheet.ts';
+	import { customerStatusLabel } from '#lib/labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.js';
 
 	let {
 		preview,
-		rows,
+		changedLines,
 		counts,
+		submitting,
 		onchangefile
 	}: {
 		preview: Preview;
-		rows: { row: ImportRow; status: RowStatus }[];
+		changedLines: number[];
+		submitting: boolean;
 		counts: { ready: number };
 		onchangefile: () => void;
 	} = $props();
@@ -35,17 +35,24 @@
 	let showAll = $state(false);
 	let skipLimit = $state(PREVIEW_PAGE);
 
-	const skipped = $derived(rows.filter((c) => c.status !== 'ready'));
+	const changed = $derived(new Set(changedLines));
+	const skipped = $derived(preview.rows.filter((row) => row.status !== 'ready'));
 	const shownSkipped = $derived(skipped.slice(0, skipLimit));
-	const sampleRows = $derived(rows.filter((c) => c.status === 'ready').slice(0, SAMPLE_ROWS));
-	const visible = $derived(onlyProblems ? rows.filter((c) => c.status !== 'ready') : rows);
+	const ready = $derived(preview.rows.filter((row) => row.status === 'ready'));
+	const sampleRows = $derived(
+		[
+			...ready.filter((row) => changed.has(row.line)),
+			...ready.filter((row) => !changed.has(row.line))
+		].slice(0, SAMPLE_ROWS)
+	);
+	const visible = $derived(onlyProblems ? skipped : preview.rows);
 	const shownRows = $derived(visible.slice(0, previewLimit));
 	const tableRows = $derived(showAll ? shownRows : sampleRows);
 	const hiddenCount = $derived(visible.length - shownRows.length);
 
 	const LINK = '-ml-2.5 h-11 self-start px-2.5 font-semibold desk:h-9';
 	// Desktop sample: Baris · Nama · No. WA · Order terakhir · Status · Follow up.
-	const COLS = 'grid grid-cols-[52px_minmax(0,1fr)_150px_110px_64px_80px] items-center gap-x-3';
+	const COLS = 'grid grid-cols-[40px_minmax(0,1fr)_125px_92px_77px_112px] items-center gap-x-3';
 </script>
 
 {#snippet stat(label: string, value: number, sub: string, tone = '')}
@@ -76,6 +83,7 @@
 		<Button
 			variant="outline"
 			class="h-11 px-4 text-[13.5px] font-semibold desk:h-9"
+			disabled={submitting}
 			onclick={onchangefile}
 		>
 			{m.import_change_file()}
@@ -96,7 +104,7 @@
 		<section class="flex flex-col">
 			<h2 class="pb-1 text-sm font-bold">{m.import_skipped()}</h2>
 			<ul>
-				{#each shownSkipped as { row, status } (row.line)}
+				{#each shownSkipped as row (row.line)}
 					<li class="flex gap-3 border-b border-rule py-2.5 text-sm">
 						<span class="w-16 shrink-0 text-muted-foreground num"
 							>{m.import_row_line({ line: row.line })}</span
@@ -104,7 +112,7 @@
 						<div class="min-w-0 flex-1">
 							<p class="truncate font-semibold" title={row.name}>{row.name}</p>
 							<p class="mt-px text-[13px] leading-[19px] text-muted-foreground">
-								{statusLabel(status)}
+								{statusLabel(row.status)}
 							</p>
 						</div>
 					</li>
@@ -152,9 +160,9 @@
 					<span>{m.import_col_plan()}</span>
 				</div>
 				<ul>
-					{#each tableRows as { row, status } (row.line)}
+					{#each tableRows as row (row.line)}
 						<li
-							class="flex items-center justify-between gap-3 border-b border-rule py-2.5 text-sm num xl:grid xl:h-[46px] xl:grid-cols-[52px_minmax(0,1fr)_150px_110px_64px_80px] xl:gap-x-3 xl:px-3.5 xl:py-0 xl:last:border-b-0"
+							class="flex items-center justify-between gap-3 border-b border-rule py-2.5 text-sm num xl:grid xl:min-h-[46px] xl:grid-cols-[40px_minmax(0,1fr)_125px_92px_77px_112px] xl:gap-x-3 xl:px-3.5 xl:py-2 xl:last:border-b-0"
 						>
 							<span class="hidden text-muted-foreground xl:block">{row.line}</span>
 							<div class="min-w-0">
@@ -164,22 +172,33 @@
 								<p class="mt-0.5 truncate text-[13px] text-muted-foreground xl:hidden">
 									{m.import_row_line({ line: row.line })}&nbsp;· {row.phone ?? '—'}
 								</p>
+								{#if row.status === 'ready' && row.review.product && row.review.plan.order}
+									<p
+										class="mt-0.5 truncate text-[13px] text-muted-foreground"
+										title={row.review.product.name}
+									>
+										{m.import_supply({
+											product: row.review.product.name,
+											days: row.review.plan.order.daysSupply
+										})}
+									</p>
+								{/if}
 							</div>
 							<span class="hidden truncate xl:block">{row.phone ?? '—'}</span>
 							<span class="hidden xl:block">{lastOrderDate(row)}</span>
-							<div class="shrink-0 text-right xl:contents xl:text-left">
-								<span
-									class={cn(
-										'text-[13px] font-semibold whitespace-nowrap xl:text-sm',
-										chipClass[status]
-									)}>{statusLabel(status)}</span
-								>
-								<p
-									class="mt-0.5 text-[13px] text-muted-foreground xl:mt-0 xl:text-sm xl:text-foreground"
-								>
-									<span class="xl:hidden">{planLine(row)}</span>
-									<span class="hidden xl:inline">{planDate(row)}</span>
-								</p>
+							<div class="max-w-1/2 shrink-0 text-right xl:contents xl:text-left">
+								<span class={cn('text-[13px] font-semibold xl:text-sm', chipClass[row.status])}>
+									{row.status === 'ready'
+										? customerStatusLabel(row.review.plan.status)
+										: statusLabel(row.status)}
+								</span>
+								{#if row.status === 'ready'}
+									<p
+										class="mt-0.5 text-[13px] text-muted-foreground xl:mt-0 xl:text-sm xl:text-foreground"
+									>
+										{planLine(row)}
+									</p>
+								{/if}
 							</div>
 						</li>
 					{/each}

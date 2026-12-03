@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance, type SubmitFunction } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { toast } from 'svelte-sonner';
@@ -10,17 +10,22 @@
 	import ImportStepper from './import-stepper.svelte';
 	import {
 		MAX_FILE_BYTES,
-		MAX_ROWS,
+		statusLabel,
 		type Failure,
 		type Outcome,
 		type Preview,
-		type ReadProblem,
-		type RowStatus
+		type ReadProblem
 	} from './import-model.ts';
 	import PageHeader from '#lib/components/page-header.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
-	import { mapCustomerSheet, type ImportRow } from '#lib/domain/import-sheet.ts';
+	import {
+		IMPORT_MAX_ROWS,
+		toImportSubmission,
+		mapCustomerSheet,
+		type ImportDateIssue,
+		type ImportSnapshot
+	} from '#lib/domain/import-sheet.ts';
 	import { DURATION, EASE, motionMs } from '#lib/motion.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { fade, slide } from 'svelte/transition';
@@ -32,64 +37,68 @@
 	let step = $state<1 | 2 | 3>(1);
 	let reading = $state(false);
 	let problem = $state<ReadProblem | null>(null);
-	let preview = $state<Preview | null>(null);
+	let preview = $state.raw<Preview | null>(null);
+	let workbook: { file: string; sheet: string; cells: unknown[][] } | null = null;
 	let submitting = $state(false);
 	let failure = $state<Failure | null>(null);
+	let dateErrors = $state.raw<{ line: number; issue: ImportDateIssue }[]>([]);
+	let changedLines = $state.raw<number[]>([]);
 	let outcome = $state<Outcome | null>(null);
 
-	const taken = $derived(new Set(data.existingPhones));
-
-	function statusOf(row: ImportRow): RowStatus {
-		if (row.issue) return row.issue;
-		if (row.phone && taken.has(row.phone)) return 'existing';
-		return 'ready';
-	}
-
-	const classified = $derived(preview?.rows.map((row) => ({ row, status: statusOf(row) })) ?? []);
-	const counts = $derived({
-		ready: classified.filter((c) => c.status === 'ready').length,
-		existing: classified.filter((c) => c.status === 'existing').length,
-		invalid: classified.filter(
-			(c) => c.status === 'invalid_phone' || c.status === 'phone_date_format'
-		).length,
-		dup: classified.filter((c) => c.status === 'duplicate_in_file').length
-	});
-	const readyRows = $derived(classified.filter((c) => c.status === 'ready').map((c) => c.row));
-	const tooMany = $derived(readyRows.length > MAX_ROWS);
-	const submitDisabled = $derived(submitting || tooMany || counts.ready === 0);
-	const payload = $derived(
-		JSON.stringify(
-			readyRows.map((row) => ({
-				name: row.name,
-				phone: row.phone,
-				productName: row.productName,
-				qty: row.qty,
-				dosePerDay: row.dosePerDay,
-				lastOrderDate: row.lastOrderDate,
-				lastAction: row.lastAction,
-				notes: row.notes
-			}))
-		)
+	const rows = $derived(preview?.rows ?? []);
+	const readyRows = $derived(rows.filter((row) => row.status === 'ready'));
+	const skippedExisting = $derived(
+		rows.filter((row) => row.status === 'existing' || row.status === 'duplicate_in_file').length
 	);
-	const skippedCount = $derived(classified.length - counts.ready);
+	const counts = $derived({
+		ready: readyRows.length,
+		existing: skippedExisting,
+		invalid: rows.length - readyRows.length - skippedExisting
+	});
+	const tooMany = $derived(readyRows.length > IMPORT_MAX_ROWS);
+	const submitDisabled = $derived(
+		submitting || tooMany || counts.ready === 0 || dateErrors.length > 0
+	);
+	const payload = $derived(JSON.stringify(readyRows.map(toImportSubmission)));
+	const skippedCount = $derived(rows.length - counts.ready);
 	const BUTTON = 'h-12 px-4 text-sm font-semibold desk:h-11';
 	const ALERT = 'rounded-[8px] bg-alert px-3.5 py-3 text-sm leading-5 text-alert-foreground';
 	const failureText = $derived(
-		failure === 'empty'
-			? m.import_nothing_new()
-			: failure === 'invalid'
-				? m.import_invalid_rows()
-				: failure === 'failed'
-					? m.import_failed()
-					: null
+		failure &&
+			{
+				empty: m.import_nothing_new,
+				invalid: m.import_invalid_rows,
+				failed: m.import_failed,
+				review: m.import_review_changed,
+				invalid_dates: m.import_invalid_dates
+			}[failure]()
 	);
 
 	function reset() {
 		step = 1;
 		preview = null;
+		workbook = null;
 		problem = null;
 		outcome = null;
 		failure = null;
+		dateErrors = [];
+		changedLines = [];
+	}
+
+	function buildPreview(snapshot: ImportSnapshot) {
+		if (!workbook) return;
+		const { file, sheet, cells } = workbook;
+		const mapped = mapCustomerSheet(cells, snapshot);
+		if ('error' in mapped) {
+			problem = { kind: 'missing', columns: mapped.missing, sheet };
+			return;
+		}
+		if (mapped.rows.length === 0) {
+			problem = { kind: 'empty', sheet };
+			return;
+		}
+		preview = { file, sheet, rows: mapped.rows };
+		step = 2;
 	}
 
 	async function readFile(file: File) {
@@ -112,19 +121,8 @@
 				problem = { kind: 'read' };
 				return;
 			}
-			const mapped = mapCustomerSheet(sheet.data, data.today, data.rules);
-			if ('error' in mapped) {
-				problem = { kind: 'missing', columns: mapped.missing, sheet: sheet.sheet };
-				return;
-			}
-			if (mapped.rows.length === 0) {
-				problem = { kind: 'empty', sheet: sheet.sheet };
-				return;
-			}
-			outcome = null;
-			failure = null;
-			preview = { file: file.name, sheet: sheet.sheet, today: data.today, rows: mapped.rows };
-			step = 2;
+			workbook = { file: file.name, sheet: sheet.sheet, cells: sheet.data };
+			buildPreview(data);
 		} catch {
 			problem = { kind: 'read' };
 		} finally {
@@ -132,24 +130,44 @@
 		}
 	}
 
-	function submitImport() {
+	type ImportFailure = {
+		invalid?: boolean;
+		empty?: boolean;
+		dateErrors?: typeof dateErrors;
+		snapshot?: ImportSnapshot;
+		changedLines?: number[];
+	};
+
+	const submitImport: SubmitFunction<Outcome, ImportFailure> = ({ cancel }) => {
+		if (submitDisabled) {
+			cancel();
+			return;
+		}
 		submitting = true;
 		failure = null;
-		return async ({ result }: { result: { type: string; data?: unknown } }) => {
+		return async ({ result }) => {
 			submitting = false;
-			if (result.type === 'success') {
-				outcome = result.data as Outcome;
+			if (result.type === 'success' && result.data) {
+				outcome = result.data;
 				step = 3;
+				workbook = null;
 				toast.success(m.toast_import_done());
 				await invalidateAll();
 			} else if (result.type === 'failure') {
-				const d = result.data as { invalid?: boolean; empty?: boolean } | undefined;
-				failure = d?.empty ? 'empty' : d?.invalid ? 'invalid' : 'failed';
+				const d = result.data;
+				if (d?.snapshot) {
+					buildPreview(d.snapshot);
+					changedLines = d.changedLines ?? [];
+					failure = 'review';
+				} else if (d?.dateErrors) {
+					dateErrors = d.dateErrors;
+					failure = 'invalid_dates';
+				} else failure = d?.empty ? 'empty' : d?.invalid ? 'invalid' : 'failed';
 			} else {
 				failure = 'failed';
 			}
 		};
-	}
+	};
 </script>
 
 {#snippet submitLabel()}
@@ -185,7 +203,12 @@
 {/snippet}
 
 {#snippet actionButtons(cls: string)}
-	<Button variant="outline" class={cn(BUTTON, 'w-[34%] md:w-auto', cls)} onclick={reset}>
+	<Button
+		variant="outline"
+		class={cn(BUTTON, 'w-[34%] md:w-auto', cls)}
+		disabled={submitting}
+		onclick={reset}
+	>
 		{m.cancel()}
 	</Button>
 	<Button
@@ -233,7 +256,7 @@
 					{:else if step === 2 && preview}
 						<form id="import-form" method="post" use:enhance={submitImport} hidden>
 							<input type="hidden" name="rows" value={payload} />
-							<input type="hidden" name="skippedExisting" value={counts.existing + counts.dup} />
+							<input type="hidden" name="skippedExisting" value={counts.existing} />
 							<input type="hidden" name="skippedInvalid" value={counts.invalid} />
 						</form>
 
@@ -247,16 +270,25 @@
 							</p>
 						{/if}
 						{#if failureText}
-							<p
+							<div
 								role="alert"
 								class={ALERT}
 								in:slide={{ duration: motionMs(DURATION.fast), easing: EASE }}
 							>
-								{failureText}
-							</p>
+								<p>{failureText}</p>
+								{#if failure === 'review' && changedLines.length}
+									<p class="mt-1">{m.import_affected_rows({ lines: changedLines.join(', ') })}</p>
+								{:else if failure === 'invalid_dates'}
+									<ul class="mt-1">
+										{#each dateErrors as { line, issue }, index (index)}
+											<li>{m.import_row_line({ line })} · {statusLabel(issue)}</li>
+										{/each}
+									</ul>
+								{/if}
+							</div>
 						{/if}
 
-						<ImportReview {preview} rows={classified} {counts} onchangefile={reset} />
+						<ImportReview {preview} {changedLines} {counts} {submitting} onchangefile={reset} />
 
 						<!-- Desktop: right-aligned under the table. -->
 						<div class="hidden justify-end gap-2.5 xl:flex">
