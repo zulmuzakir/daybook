@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, ne, sql, type SQL } from 'drizzle-orm';
 import { error } from '@sveltejs/kit';
+import { alias, type SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import {
 	activity,
 	customer,
@@ -52,10 +53,27 @@ export const productOrderOn = and(
 	eq(product.id, customerOrder.productId)
 );
 
+export function currentOrderFirst(order: {
+	orderDate: SQLiteColumn;
+	createdAt: SQLiteColumn;
+	id: SQLiteColumn;
+}) {
+	return [desc(order.orderDate), desc(order.createdAt), desc(order.id)];
+}
+
+const rankedOrder = alias(customerOrder, 'ranked_order');
+
 /** Join condition: the customer's latest order. */
 export const latestOrderOn = and(
 	eq(customerOrder.ownerId, customer.ownerId),
-	sql`${customerOrder.id} = (select o.id from customer_order o where o.owner_id = ${customer.ownerId} and o.customer_id = ${customer.id} order by o.order_date desc, o.created_at desc limit 1)`
+	sql`${customerOrder.id} = (
+		select ${rankedOrder.id}
+		from ${customerOrder} as ${sql.identifier('ranked_order')}
+		where ${rankedOrder.ownerId} = ${customer.ownerId}
+		  and ${rankedOrder.customerId} = ${customer.id}
+		order by ${sql.join(currentOrderFirst(rankedOrder), sql`, `)}
+		limit 1
+	)`
 );
 export const openFollowUpOn = and(
 	eq(followUp.ownerId, customer.ownerId),
@@ -327,7 +345,7 @@ export const customerDetailQueries = (crm: CrmScope, id: string) => {
 			.from(customerOrder)
 			.innerJoin(product, productOrderOn)
 			.where(owned(crm, customerOrder.ownerId, eq(customerOrder.customerId, id)))
-			.orderBy(desc(customerOrder.orderDate), desc(customerOrder.createdAt))
+			.orderBy(...currentOrderFirst(customerOrder))
 			.limit(1),
 		db
 			.select(
@@ -346,7 +364,7 @@ export const customerDetailQueries = (crm: CrmScope, id: string) => {
 			.from(customerOrder)
 			.innerJoin(product, productOrderOn)
 			.where(owned(crm, customerOrder.ownerId, eq(customerOrder.customerId, id)))
-			.orderBy(desc(customerOrder.orderDate), desc(customerOrder.createdAt))
+			.orderBy(...currentOrderFirst(customerOrder))
 			.limit(ORDER_HISTORY_CAP + 1),
 		db
 			.select(

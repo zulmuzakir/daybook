@@ -11,6 +11,13 @@
 	"d1_databases": [
 		{ "binding": "DB", "database_name": "maido-book-db", "migrations_dir": "drizzle" }
 	],
+	"ratelimits": [
+		{
+			"name": "OAUTH_START_LIMITER",
+			"namespace_id": "1783259467",
+			"simple": { "limit": 10, "period": 60 }
+		}
+	],
 	"workers_dev": true,
 	"preview_urls": true
 }

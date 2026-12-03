@@ -1,54 +1,86 @@
 import * as v from 'valibot';
 import { owned, type CrmScope } from './scope.ts';
 import { activity, customer, customerOrder, followUp, product } from '#lib/server/db/schema.ts';
-import { isIsoDate } from '#lib/domain/dates.ts';
+import { maxOrderDate, todayIso } from '#lib/domain/dates.ts';
 import { normalizePhone } from '#lib/domain/phone.ts';
-import { planImportedCustomer } from '#lib/domain/follow-up.ts';
-import { IMPORT_LIMITS } from '#lib/domain/import-sheet.ts';
+import {
+	createImportPlanner,
+	IMPORT_LIMITS,
+	IMPORT_MAX_ROWS,
+	importOrderDateIssue,
+	importReviewKey,
+	type ImportDateIssue,
+	type ImportReview,
+	type ImportSnapshot
+} from '#lib/domain/import-sheet.ts';
 import { runBatch, type Stmt } from './batch.ts';
-import { getRules, listProducts } from './settings.ts';
+import { rulesQuery, toRules } from './settings.ts';
 
-const nullableText = (max: number) => v.nullable(v.pipe(v.string(), v.maxLength(max)));
+const nullableText = (max: number) => v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(max)));
 const nullableInt = (max: number) =>
 	v.nullable(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(max)));
 
 export const importRowsSchema = v.pipe(
 	v.array(
 		v.object({
+			line: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(1048576)),
 			name: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(IMPORT_LIMITS.name)),
 			phone: v.string(),
 			productName: nullableText(IMPORT_LIMITS.productName),
 			qty: nullableInt(IMPORT_LIMITS.qty),
 			dosePerDay: nullableInt(IMPORT_LIMITS.dosePerDay),
-			lastOrderDate: v.nullable(v.pipe(v.string(), v.check(isIsoDate))),
+			// Report date errors by spreadsheet line, including invalid cell types.
+			lastOrderDate: v.unknown(),
 			lastAction: nullableText(IMPORT_LIMITS.lastAction),
-			notes: nullableText(IMPORT_LIMITS.notes)
+			notes: nullableText(IMPORT_LIMITS.notes),
+			reviewed: v.pipe(v.string(), v.maxLength(4096))
 		})
 	),
-	v.maxLength(2000)
+	v.maxLength(IMPORT_MAX_ROWS)
 );
-export type ImportRowInput = v.InferOutput<typeof importRowsSchema>[number];
+type ImportRowInput = v.InferOutput<typeof importRowsSchema>[number];
 
-export async function importCustomers(
+const customerPhonesQuery = (crm: CrmScope) =>
+	crm.db.select({ phone: customer.phone }).from(customer).where(owned(crm, customer.ownerId));
+
+const importProductsQuery = (crm: CrmScope) =>
+	crm.db
+		.select({
+			id: product.id,
+			name: product.name,
+			servingsPerUnit: product.servingsPerUnit,
+			active: product.active
+		})
+		.from(product)
+		.where(owned(crm, product.ownerId))
+		.orderBy(product.createdAt, product.name, product.id);
+
+export async function getImportSnapshot(
 	crm: CrmScope,
-	rows: ImportRowInput[],
-	today: string
-): Promise<{ imported: number; skippedExisting: number; skippedInvalid: number }> {
-	const { db, ownerId } = crm;
-	const [rules, products, existing] = await Promise.all([
-		getRules(crm),
-		listProducts(crm),
+	today = todayIso()
+): Promise<ImportSnapshot> {
+	const [ruleRows, products, phoneRows] = await crm.db.batch([
+		rulesQuery(crm),
+		importProductsQuery(crm),
 		customerPhonesQuery(crm)
 	]);
-	const taken = new Set(existing.map((e) => e.phone));
-	const byName = new Map(products.map((p) => [p.name.trim().toLowerCase(), p.id]));
-	const defaultProductId = products.find((p) => p.active)?.id ?? products[0]?.id;
+	return {
+		today,
+		rules: toRules(ruleRows),
+		products,
+		existingPhones: phoneRows.map((r) => r.phone)
+	};
+}
 
+function reviewRows(rows: ImportRowInput[], snapshot: ImportSnapshot) {
+	const originallyTaken = new Set(snapshot.existingPhones);
+	const taken = new Set(originallyTaken);
+	const planRow = createImportPlanner(snapshot);
+	const changedLines: number[] = [];
+	const existingLines: number[] = [];
+	const ready: { row: ImportRowInput; phone: string; review: ImportReview }[] = [];
 	let skippedInvalid = 0;
 	let skippedExisting = 0;
-	const stmts: Stmt[] = [];
-	let imported = 0;
-
 	for (const row of rows) {
 		const phone = normalizePhone(row.phone);
 		if (!phone) {
@@ -56,12 +88,52 @@ export async function importCustomers(
 			continue;
 		}
 		if (taken.has(phone)) {
+			if (originallyTaken.has(phone)) existingLines.push(row.line);
 			skippedExisting++;
 			continue;
 		}
 		taken.add(phone);
+		const lastOrderDate = typeof row.lastOrderDate === 'string' ? row.lastOrderDate : null;
+		const review = planRow({ ...row, lastOrderDate });
+		if (review && importReviewKey(review) === row.reviewed) ready.push({ row, phone, review });
+		else changedLines.push(row.line);
+	}
+	return { changedLines, existingLines, ready, skippedInvalid, skippedExisting };
+}
 
-		const plan = planImportedCustomer({ ...row, servingsPerUnit: 1 }, today, rules);
+function isImportWriteConflict(error: unknown): boolean {
+	for (let cause = error; cause instanceof Error; cause = cause.cause) {
+		if (
+			/UNIQUE constraint failed: (customer\.owner_id, customer\.phone|index ['"]product_owner_name_idx['"])/i.test(
+				cause.message
+			)
+		)
+			return true;
+	}
+	return false;
+}
+
+export async function importCustomers(crm: CrmScope, rows: ImportRowInput[], today: string) {
+	const dateErrors: { line: number; issue: ImportDateIssue }[] = [];
+	const maxDate = maxOrderDate(today);
+	for (const row of rows) {
+		const issue = importOrderDateIssue(row.lastOrderDate, maxDate);
+		if (issue) dateErrors.push({ line: row.line, issue });
+	}
+	if (dateErrors.length) return { kind: 'invalid_dates', dateErrors } as const;
+
+	const { db, ownerId } = crm;
+	const snapshot = await getImportSnapshot(crm, today);
+	const { changedLines, ready, skippedExisting, skippedInvalid } = reviewRows(rows, snapshot);
+	if (changedLines.length) return { kind: 'review', changedLines, snapshot } as const;
+
+	const stmts: Stmt[] = [];
+	const newProductIds = new Map<string, string>();
+	for (const {
+		row,
+		phone,
+		review: { product: selected, plan }
+	} of ready) {
 		const customerId = crypto.randomUUID();
 		stmts.push(
 			db.insert(customer).values({
@@ -74,20 +146,17 @@ export async function importCustomers(
 				notes: row.notes
 			})
 		);
-		if (plan.order) {
-			const key = row.productName?.trim().toLowerCase() ?? '';
-			let productId = key ? byName.get(key) : defaultProductId;
+		if (plan.order && selected) {
+			let productId = selected.id ?? newProductIds.get(selected.name);
 			if (!productId) {
 				productId = crypto.randomUUID();
-				byName.set(key, productId);
+				newProductIds.set(selected.name, productId);
 				stmts.push(
 					db.insert(product).values({
 						ownerId,
 						id: productId,
-						name: row.productName!.trim(),
-						unitLabel: 'sachet',
-						servingsPerUnit: 1,
-						price: 0
+						name: selected.name,
+						servingsPerUnit: selected.servingsPerUnit
 					})
 				);
 			}
@@ -125,11 +194,17 @@ export async function importCustomers(
 				userId: ownerId
 			})
 		);
-		imported++;
 	}
-	await runBatch(db, stmts);
-	return { imported, skippedExisting, skippedInvalid };
+	try {
+		await runBatch(db, stmts);
+	} catch (error) {
+		if (!isImportWriteConflict(error)) throw error;
+		const fresh = await getImportSnapshot(crm);
+		const updated = reviewRows(rows, fresh);
+		const lines = [...new Set([...updated.changedLines, ...updated.existingLines])].sort(
+			(a, b) => a - b
+		);
+		return { kind: 'review', changedLines: lines, snapshot: fresh } as const;
+	}
+	return { kind: 'saved', imported: ready.length, skippedExisting, skippedInvalid } as const;
 }
-
-export const customerPhonesQuery = (crm: CrmScope) =>
-	crm.db.select({ phone: customer.phone }).from(customer).where(owned(crm, customer.ownerId));

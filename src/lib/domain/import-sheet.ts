@@ -1,10 +1,10 @@
-import { isIsoDate } from './dates.ts';
+import { isIsoDate, maxOrderDate } from './dates.ts';
 import { FIELD_RANGES } from './limits.ts';
 import { normalizePhone } from './phone.ts';
 import { planImportedCustomer, type ImportPlan } from './follow-up.ts';
 import type { RuleSettings } from './types.ts';
 
-export interface ImportRow {
+export interface ImportFields {
 	line: number;
 	name: string;
 	phone: string | null;
@@ -14,8 +14,104 @@ export interface ImportRow {
 	lastOrderDate: string | null;
 	lastAction: string | null;
 	notes: string | null;
-	issue: 'invalid_phone' | 'phone_date_format' | 'duplicate_in_file' | null;
+}
+
+export type ImportDateIssue = 'invalid_order_date' | 'future_order_date';
+export type ImportRowStatus =
+	| 'ready'
+	| 'existing'
+	| 'invalid_phone'
+	| 'phone_date_format'
+	| 'duplicate_in_file'
+	| 'missing_default_product'
+	| ImportDateIssue;
+
+export interface ImportProduct {
+	id: string | null;
+	name: string;
+	servingsPerUnit: number;
+}
+
+export interface ImportSnapshot {
+	today: string;
+	rules: RuleSettings;
+	products: (ImportProduct & { id: string; active: boolean })[];
+	existingPhones: string[];
+}
+
+export interface ImportReview {
+	product: ImportProduct | null;
 	plan: ImportPlan;
+}
+
+type ReadyImportRow = ImportFields & { status: 'ready'; review: ImportReview };
+export type ImportRow =
+	ReadyImportRow | (ImportFields & { status: Exclude<ImportRowStatus, 'ready'> });
+
+const productKey = (name: string) => name.trim().toLowerCase();
+
+/** Resolves products for orders only. Each new name takes the spelling of its first ready row. */
+export function createImportPlanner({ products, rules, today }: ImportSnapshot) {
+	const byName = new Map<string, ImportProduct>();
+	for (const { id, name, servingsPerUnit } of products) {
+		const key = productKey(name);
+		if (!byName.has(key)) byName.set(key, { id, name, servingsPerUnit });
+	}
+	const defaultProduct = products.find((p) => p.active) ?? products[0];
+
+	return (
+		row: Pick<ImportFields, 'lastAction' | 'lastOrderDate' | 'qty' | 'dosePerDay' | 'productName'>
+	): ImportReview | null => {
+		let selected: ImportProduct | null = null;
+		if (row.lastOrderDate && row.qty) {
+			const name = row.productName?.trim();
+			if (name) {
+				const key = productKey(name);
+				selected = byName.get(key) ?? { id: null, name, servingsPerUnit: 1 };
+				byName.set(key, selected);
+			} else if (defaultProduct) {
+				const { id, name, servingsPerUnit } = defaultProduct;
+				selected = { id, name, servingsPerUnit };
+			} else {
+				return null;
+			}
+		}
+		return {
+			product: selected,
+			plan: planImportedCustomer(
+				{ ...row, servingsPerUnit: selected?.servingsPerUnit ?? 1 },
+				today,
+				rules
+			)
+		};
+	};
+}
+
+/** Comparison data only. Save reconstructs the review from the owner's current snapshot. */
+export function importReviewKey(review: ImportReview): string {
+	return JSON.stringify([review.product, review.plan]);
+}
+
+export function toImportSubmission(row: ReadyImportRow) {
+	const { line, name, phone, productName, qty, dosePerDay, lastOrderDate, lastAction, notes } = row;
+	return {
+		line,
+		name,
+		phone,
+		productName,
+		qty,
+		dosePerDay,
+		lastOrderDate,
+		lastAction,
+		notes,
+		reviewed: importReviewKey(row.review)
+	};
+}
+
+export function importOrderDateIssue(date: unknown, maxDate: string): ImportDateIssue | null {
+	if (date === null) return null;
+	if (typeof date !== 'string' || !isIsoDate(date)) return 'invalid_order_date';
+	return date > maxDate ? 'future_order_date' : null;
 }
 
 /** Headers the Customer sheet is matched on, lowercased (cells are trimmed and lowercased). */
@@ -45,6 +141,7 @@ export const TEMPLATE_HEADERS = {
 
 /** Server-side limits for imported rows. Cells are fitted to them here so one oversized cell
  * cannot reject the whole import. */
+export const IMPORT_MAX_ROWS = 2000;
 export const IMPORT_LIMITS = {
 	name: 100,
 	productName: 60,
@@ -74,12 +171,16 @@ const posInt = (v: unknown, max: number): number | null => {
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-function parseDate(v: unknown): string | null {
-	if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : v.toISOString().slice(0, 10);
-	if (typeof v === 'number' && Number.isFinite(v))
-		return new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 86400000).toISOString().slice(0, 10);
-	if (typeof v === 'string') {
-		const s = v.trim();
+function parseDate(raw: unknown): string | null {
+	const date =
+		typeof raw === 'number' ? new Date(Date.UTC(1899, 11, 30) + Math.round(raw) * 86400000) : raw;
+	if (date instanceof Date) {
+		if (!Number.isFinite(date.getTime())) return null;
+		const iso = date.toISOString().split('T')[0];
+		return isIsoDate(iso) ? iso : null;
+	}
+	if (typeof date === 'string') {
+		const s = date.trim();
 		if (isIsoDate(s)) return s;
 		const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s);
 		if (m) {
@@ -92,8 +193,7 @@ function parseDate(v: unknown): string | null {
 
 export function mapCustomerSheet(
 	rows: unknown[][],
-	today: string,
-	rules: RuleSettings
+	snapshot: ImportSnapshot
 ): { rows: ImportRow[] } | { error: 'missing_columns'; missing: string[] } {
 	const norm = (v: unknown) => (typeof v === 'string' ? v.trim().toLowerCase() : '');
 	const headerIdx = rows.findIndex((r) => r.some((c) => norm(c) === HEADERS.name));
@@ -112,6 +212,9 @@ export function mapCustomerSheet(
 
 	const get = (r: unknown[], f: Field) => (cols[f] === undefined ? undefined : r[cols[f]]);
 	const seen = new Set<string>();
+	const existing = new Set(snapshot.existingPhones);
+	const planRow = createImportPlanner(snapshot);
+	const maxDate = maxOrderDate(snapshot.today);
 	const out: ImportRow[] = [];
 
 	for (let i = headerIdx + 1; i < rows.length; i++) {
@@ -120,32 +223,38 @@ export function mapCustomerSheet(
 		if (!name) continue;
 		const rawPhone = get(r, 'phone');
 		const phone = normalizePhone(rawPhone);
-		let issue: ImportRow['issue'] = null;
-		if (!phone) issue = rawPhone instanceof Date ? 'phone_date_format' : 'invalid_phone';
-		else if (seen.has(phone)) issue = 'duplicate_in_file';
-		else seen.add(phone);
-
-		const qty = posInt(get(r, 'qty'), IMPORT_LIMITS.qty);
-		const dosePerDay = posInt(get(r, 'dosePerDay'), IMPORT_LIMITS.dosePerDay);
-		const lastOrderDate = parseDate(get(r, 'lastOrderDate'));
-		const lastAction = cellText(get(r, 'lastAction'), IMPORT_LIMITS.lastAction);
-		out.push({
+		const rawDate = get(r, 'lastOrderDate');
+		const lastOrderDate = parseDate(rawDate);
+		const blankDate = rawDate == null || (typeof rawDate === 'string' && rawDate.trim() === '');
+		const dateIssue = blankDate ? null : importOrderDateIssue(lastOrderDate ?? undefined, maxDate);
+		const row: ImportFields = {
 			line: i + 1,
 			name,
 			phone,
 			productName: cellText(get(r, 'productName'), IMPORT_LIMITS.productName),
-			qty,
-			dosePerDay,
+			qty: posInt(get(r, 'qty'), IMPORT_LIMITS.qty),
+			dosePerDay: posInt(get(r, 'dosePerDay'), IMPORT_LIMITS.dosePerDay),
 			lastOrderDate,
-			lastAction,
-			notes: cellText(get(r, 'notes'), IMPORT_LIMITS.notes),
-			issue,
-			plan: planImportedCustomer(
-				{ lastAction, lastOrderDate, qty, dosePerDay, servingsPerUnit: 1 },
-				today,
-				rules
-			)
-		});
+			lastAction: cellText(get(r, 'lastAction'), IMPORT_LIMITS.lastAction),
+			notes: cellText(get(r, 'notes'), IMPORT_LIMITS.notes)
+		};
+		if (dateIssue) out.push({ ...row, status: dateIssue });
+		else if (!phone)
+			out.push({
+				...row,
+				status: rawPhone instanceof Date ? 'phone_date_format' : 'invalid_phone'
+			});
+		else if (seen.has(phone)) out.push({ ...row, status: 'duplicate_in_file' });
+		else if (existing.has(phone)) {
+			seen.add(phone);
+			out.push({ ...row, status: 'existing' });
+		} else {
+			const review = planRow(row);
+			if (review) {
+				seen.add(phone);
+				out.push({ ...row, status: 'ready', review });
+			} else out.push({ ...row, status: 'missing_default_product' });
+		}
 	}
 	return { rows: out };
 }

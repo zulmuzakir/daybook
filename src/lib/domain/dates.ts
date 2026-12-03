@@ -19,8 +19,9 @@ export function isIsoDate(s: string): boolean {
 }
 
 export function addDays(iso: string, n: number): string {
-	const [y, m, d] = iso.split('-').map(Number);
-	return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+	const date = new Date(`${iso}T00:00:00Z`);
+	date.setUTCDate(date.getUTCDate() + n);
+	return date.toISOString().slice(0, 10);
 }
 
 /** Latest allowed order date: tomorrow (timezone slack). */

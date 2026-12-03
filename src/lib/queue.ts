@@ -16,7 +16,6 @@ export interface QueueRowItem {
 	message: string;
 	/** Template variables used to render `message`; the edit flow turns text back into a template. */
 	vars: TemplateVars;
-	waUrl: string;
 	customer: { id: string; name: string; phone: string; dosePerDay: number; status: CustomerStatus };
 	lastOrder: {
 		orderDate: string;
@@ -69,13 +68,4 @@ export function dueState(item: QueueRowItem, today: string, rules: RuleSettings)
 					? 'text-status-today font-medium'
 					: 'text-muted-foreground'
 	};
-}
-
-/** The message text the WhatsApp link pre-fills, for previewing before sending. */
-export function messageOf(waUrl: string): string {
-	try {
-		return new URL(waUrl).searchParams.get('text') ?? '';
-	} catch {
-		return '';
-	}
 }

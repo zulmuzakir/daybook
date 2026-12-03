@@ -4,9 +4,7 @@
 	import SupplyTrack from '#lib/components/supply-track.svelte';
 	import WaIconButton from '#lib/components/wa-icon-button.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { FormAction } from '#lib/form-action.svelte.ts';
-	import { sentToast } from '#lib/follow-up-undo.ts';
-	import { firstName } from '#lib/format.ts';
+	import { createWhatsAppSend } from '#lib/whatsapp-send.ts';
 	import { formatDate } from '#lib/domain/dates.ts';
 	import type { RuleSettings } from '#lib/domain/types.ts';
 	import { dueState, type QueueRowItem } from '#lib/queue.ts';
@@ -51,20 +49,7 @@
 			? m.queue_row_dose({ qty: order.qty, unit: order.unitLabel, dose: item.customer.dosePerDay })
 			: ''
 	);
-	// The row's WhatsApp tap logs the send at once, so it always confirms and can be taken back.
-	const sent = new FormAction(async ({ result, update }) => {
-		if (result.type === 'success' && result.data?.action === 'sent') {
-			sentToast(firstName(item.customer.name), result.data.undo);
-		}
-		await update();
-	});
-	let form: HTMLFormElement | undefined = $state();
-
-	/** Opens WhatsApp and records the send. The waiting button opens the window itself. */
-	function sendNow() {
-		window.open(item.waUrl, '_blank', 'noopener');
-		form?.requestSubmit();
-	}
+	const sent = createWhatsAppSend(() => item);
 </script>
 
 {#snippet status()}
@@ -134,27 +119,24 @@
 		<span class="hidden min-w-0 md:block">{@render status()}</span>
 	</button>
 
-	<form bind:this={form} method="post" action="?/sent" use:enhance={sent.enhance}>
-		<input type="hidden" name="followUpId" value={item.followUpId} />
+	<form method="post" action="?/sent" use:enhance={sent.enhance}>
 		{#if waiting}
 			<Button
-				type="button"
+				type="submit"
 				variant="outline"
 				class="h-11 px-3.5 text-sm font-semibold desk:h-11"
-				disabled={sent.pending}
+				disabled={sent.disabled}
 				aria-busy={sent.pending}
-				onclick={sendNow}
 			>
 				<BusyLabel busy={sent.pending}>{m.today_resend()}</BusyLabel>
 			</Button>
 		{:else}
 			<WaIconButton
-				href={item.waUrl}
+				type="submit"
 				label={m.queue_send_log_to({ name: item.customer.name })}
 				text={m.queue_send()}
 				filled={selected}
-				disabled={sent.pending}
-				onclick={() => form?.requestSubmit()}
+				disabled={sent.disabled}
 			/>
 		{/if}
 	</form>

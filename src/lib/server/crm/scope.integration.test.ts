@@ -2,7 +2,14 @@ import { readFile, readdir } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getPlatformProxy, type PlatformProxy } from 'wrangler';
 import { getDb, type Db } from '#lib/server/db/index.ts';
+import type { QueueRowItem } from '#lib/queue.ts';
 import { addDays, todayIso } from '#lib/domain/dates.ts';
+import {
+	mapCustomerSheet,
+	TEMPLATE_HEADERS,
+	toImportSubmission
+} from '#lib/domain/import-sheet.ts';
+import { instrumentD1, newDbStats } from '#lib/server/db/timing.ts';
 import { load as layout } from '../../../routes/(app)/+layout.server.ts';
 import { actions as queueActions, load as queue } from '../../../routes/(app)/+page.server.ts';
 import { load as customers } from '../../../routes/(app)/customers/+page.server.ts';
@@ -133,6 +140,64 @@ async function invoke<T>(
 }
 
 describe('private CRM on D1', () => {
+	it('logs only the validated WhatsApp snapshot for sends and resends', async () => {
+		const crm = await account('whatsapp-snapshot');
+		const { id, followUpId } = await addCustomer(crm, customerInput, today);
+		const template = '{nama}'.repeat(150);
+		expect(
+			await invoke(queueActions.saveTemplate, crm, { fields: { kind: 'lead', body: template } })
+		).toMatchObject({ ok: true });
+
+		const page = await invoke(queue, crm);
+		const expanded = page?.dueToday.find(
+			(item: QueueRowItem) => item.followUpId === followUpId
+		)?.message;
+		expect(expanded).toBe(customerInput.name.repeat(150));
+		const before = await getCustomerDetail(crm, id);
+		for (const [body, code] of [
+			[null, 'required'],
+			['  ', 'required'],
+			[expanded!, 'too_long']
+		]) {
+			for (const action of [queueActions.sent, queueActions.resend, detailActions.sent]) {
+				expect(await invoke(action, crm, { id, fields: { followUpId, body } })).toMatchObject({
+					status: 400,
+					data: { errors: { body: code } }
+				});
+			}
+		}
+		expect(await getCustomerDetail(crm, id)).toEqual(before);
+
+		const exact = '👋'.repeat(500);
+		expect(
+			await invoke(queueActions.sent, crm, { fields: { followUpId, body: ` ${exact} ` } })
+		).toMatchObject({ ok: true, undo: { previousContactedAt: null } });
+		expect(
+			await invoke(detailActions.sent, crm, { id, fields: { followUpId, body: 'Edited text' } })
+		).toMatchObject({ ok: true, undo: { previousContactedAt: expect.any(Number) } });
+		const outcome = await recordOutcome(
+			crm,
+			followUpId,
+			{ outcome: 'no_reply', nextDate: null, note: null },
+			today
+		);
+		expect(outcome.ok).toBe(true);
+		await expect(
+			invoke(queueActions.sent, crm, { fields: { followUpId, body: 'Stale send' } })
+		).rejects.toMatchObject({ status: 404 });
+		const resend = await invoke(queueActions.resend, crm, {
+			fields: { followUpId, body: ' Closed follow-up resend ' }
+		});
+		expect(resend).toMatchObject({ ok: true, action: 'resend' });
+		const messages = (await getCustomerDetail(crm, id))?.activities
+			.filter((item) => item.type === 'wa_sent')
+			.map((item) => item.body);
+		expect(messages).toHaveLength(3);
+		expect(messages).toEqual(
+			expect.arrayContaining([exact, 'Edited text', 'Closed follow-up resend'])
+		);
+	});
+
 	it('provisions existing and new accounts independently and keys changes by immutable user id', async () => {
 		const a = { db, ownerId: 'backfill' };
 		const b = { db, ownerId: 'signup' };
@@ -297,6 +362,148 @@ describe('private CRM on D1', () => {
 		expect((await d1.prepare('PRAGMA foreign_key_check').all()).results).toEqual([]);
 	});
 
+	it.each([
+		['newer first', '2025-05-13', '2025-05-12', true],
+		['older first', '2025-05-12', '2025-05-13', false],
+		['same timestamp', '2025-05-12', '2025-05-12', false]
+	] as const)(
+		'schedules overlapping orders atomically: %s',
+		async (_, firstDate, secondDate, contacted) => {
+			const crm = await account(`overlap-${firstDate}-${secondDate}`);
+			const other = await account(`other-${crm.ownerId}`);
+			const target = await addCustomer(crm);
+			const unrelated = await addCustomer(other);
+			if (contacted) {
+				await d1
+					.prepare('UPDATE follow_up SET contacted_at = 1747000000000 WHERE id = ?')
+					.bind(target.followUpId)
+					.run();
+			} else {
+				await d1.prepare('DELETE FROM follow_up WHERE id = ?').bind(target.followUpId).run();
+			}
+			await d1.exec(
+				'CREATE TRIGGER same_order_timestamp AFTER INSERT ON customer_order BEGIN UPDATE customer_order SET created_at = 1747000000000 WHERE id = NEW.id; END'
+			);
+
+			// Park the first save after its reads until the second save reaches its write batch.
+			// Then commit both batches in the specified order.
+			const secondReady = Promise.withResolvers<void>();
+			const firstCommitted = Promise.withResolvers<void>();
+			const firstAtBatch = Promise.withResolvers<void>();
+			let batches = 0;
+			const overlappingDb = getDb(
+				new Proxy(d1, {
+					get(binding, key) {
+						if (key === 'batch') {
+							return async (statements: D1PreparedStatement[]) => {
+								if (statements.length !== 5) return binding.batch(statements);
+								if (++batches === 1) {
+									firstAtBatch.resolve();
+									await secondReady.promise;
+									try {
+										return await binding.batch(statements);
+									} finally {
+										firstCommitted.resolve();
+									}
+								}
+								secondReady.resolve();
+								await firstCommitted.promise;
+								return binding.batch(statements);
+							};
+						}
+						const value = Reflect.get(binding, key);
+						return typeof value === 'function' ? value.bind(binding) : value;
+					}
+				})
+			);
+			const saveScope: CrmScope = { ...crm, db: overlappingDb };
+			const inputs = [firstDate, secondDate].map((orderDate, index) => ({
+				...orderInput,
+				customerId: target.id,
+				productId: `prod_roove:${crm.ownerId}`,
+				orderDate,
+				qty: 36,
+				dosePerDay: index + 2
+			}));
+
+			try {
+				const first = createOrder(saveScope, inputs[0]);
+				await Promise.race([firstAtBatch.promise, first]);
+				const results = await Promise.all([first, createOrder(saveScope, inputs[1])]);
+				const winningIndex =
+					firstDate > secondDate ||
+					(firstDate === secondDate && results[0].orderId > results[1].orderId)
+						? 0
+						: 1;
+				const winner = results[winningIndex];
+				const dose = inputs[winningIndex].dosePerDay;
+				const due = addDays(inputs[winningIndex].orderDate, 36 / dose - 3);
+				expect(results[0].nextDueDate).toBe(addDays(firstDate, 15));
+				expect(results[1].nextDueDate).toBe(winningIndex === 1 ? due : null);
+				const detail = await getCustomerDetail(crm, target.id);
+				expect(detail).toMatchObject({
+					customer: { dosePerDay: dose, status: 'active' },
+					openFollowUp: { kind: 'reorder', dueDate: due }
+				});
+				expect(detail?.orders.map(({ id }) => id)).toEqual([
+					winner.orderId,
+					results[1 - winningIndex].orderId
+				]);
+				expect(detail?.activities.filter(({ type }) => type === 'order')).toHaveLength(2);
+				expect(
+					await d1
+						.prepare(
+							'SELECT count(*) AS n FROM follow_up WHERE customer_id = ? AND owner_id = ? AND status = ?'
+						)
+						.bind(target.id, crm.ownerId, 'open')
+						.first('n')
+				).toBe(1);
+				if (contacted) {
+					expect(
+						await d1
+							.prepare('SELECT status, outcome, order_id, contacted_at FROM follow_up WHERE id = ?')
+							.bind(target.followUpId)
+							.first()
+					).toEqual({
+						status: 'done',
+						outcome: 'ordered',
+						order_id: results[0].orderId,
+						contacted_at: 1747000000000
+					});
+				}
+				expect(await getCustomerDetail(other, unrelated.id)).toMatchObject({
+					customer: { status: 'lead', dosePerDay: 1 },
+					orders: [],
+					openFollowUp: { id: unrelated.followUpId }
+				});
+			} finally {
+				await d1.exec('DROP TRIGGER same_order_timestamp');
+			}
+		},
+		15_000
+	);
+
+	it('rolls back the order and activity when scheduling fails', async () => {
+		const crm = await account('order-rollback');
+		const target = await addCustomer(crm);
+		const before = await getCustomerDetail(crm, target.id);
+		await d1.exec(
+			"CREATE TRIGGER reject_reorder BEFORE INSERT ON follow_up WHEN NEW.kind = 'reorder' BEGIN SELECT RAISE(ABORT, 'fixture failure'); END"
+		);
+		try {
+			await expect(
+				createOrder(crm, {
+					...orderInput,
+					customerId: target.id,
+					productId: `prod_roove:${crm.ownerId}`
+				})
+			).rejects.toThrow();
+			expect(await getCustomerDetail(crm, target.id)).toEqual(before);
+		} finally {
+			await d1.exec('DROP TRIGGER reject_reorder');
+		}
+	}, 15_000);
+
 	it('keeps picker, customer, queue, orders, and every insights input private', async () => {
 		const a = await account('reads-a');
 		const b = await account('reads-b');
@@ -409,7 +616,7 @@ describe('private CRM on D1', () => {
 			overdue: [
 				{
 					customer: { id: ca.id },
-					waUrl: expect.stringContaining(`https://wa.me/${phone}`)
+					message: expect.any(String)
 				}
 			]
 		});
@@ -463,7 +670,7 @@ describe('private CRM on D1', () => {
 		const aOpen = aBefore!.openFollowUp!.id;
 		const aSnooze = await snooze(a, aOpen, dueDate, today);
 		if (!aSnooze.ok) throw new Error('Invalid snooze fixture');
-		const aSent = await markSent(a, aOpen, 'A');
+		const aSent = await markSent(a, aOpen, 'A test message');
 		const aProtected = await getCustomerDetail(a, ca.id);
 		const bProtected = await getCustomerDetail(b, cb.id);
 		for (const run of [
@@ -487,7 +694,7 @@ describe('private CRM on D1', () => {
 				invoke(settingsActions.updateProduct, b, {
 					fields: { productId: `prod_roove:${a.ownerId}` }
 				}),
-			() => invoke(queueActions.sent, b, { fields: { followUpId: aOpen } }),
+			() => invoke(queueActions.sent, b, { fields: { followUpId: aOpen, body: 'not yours' } }),
 			() => invoke(queueActions.resend, b, { fields: { followUpId: aOpen, body: 'not yours' } }),
 			() => invoke(queueActions.outcome, b, { fields: { followUpId: aOpen, outcome: 'no_reply' } }),
 			() => invoke(queueActions.snooze, b, { fields: { followUpId: aOpen, dueDate } }),
@@ -511,7 +718,9 @@ describe('private CRM on D1', () => {
 		await expect(
 			invoke(detailActions.deleteOrder, a, { id: other.id, fields: { orderId: order.orderId } })
 		).rejects.toMatchObject({ status: 404 });
-		const sent = await invoke(queueActions.sent, b, { fields: { followUpId: cb.followUpId } });
+		const sent = await invoke(queueActions.sent, b, {
+			fields: { followUpId: cb.followUpId, body: 'Logged message' }
+		});
 		expect(sent).toMatchObject({ ok: true, action: 'sent' });
 		const bSnooze = await snooze(b, cb.followUpId, dueDate, today);
 		if (!bSnooze.ok) throw new Error('Invalid snooze fixture');
@@ -617,43 +826,257 @@ describe('private CRM on D1', () => {
 		});
 	});
 
-	it('imports phones owned by someone else using only local products and rules', async () => {
+	async function importWorkbook(crm: CrmScope, cells: unknown[][]) {
+		const snapshot = await invoke(importPreview, crm);
+		if (!snapshot) throw new Error('Missing import snapshot');
+		const mapped = mapCustomerSheet([Object.values(TEMPLATE_HEADERS), ...cells], snapshot);
+		if ('error' in mapped) throw new Error('Invalid workbook fixture');
+		const ready = mapped.rows.filter((row) => row.status === 'ready');
+		const form = { fields: { rows: JSON.stringify(ready.map(toImportSubmission)) } };
+		return { ...mapped, snapshot, form };
+	}
+
+	it('imports the reviewed plan and reuses products within the owner scope', async () => {
 		const a = await account('import-a');
 		const b = await account('import-b');
 		const ca = await addCustomer(a);
 		await updateRules(b, { ...defaults, leadDays: 7 });
-		await updateProduct(b, `prod_roove:${b.ownerId}`, { ...productInput, name: 'Local default' });
+		await updateProduct(b, `prod_roove:${b.ownerId}`, { ...productInput, servingsPerUnit: 10 });
+		await createProduct(b, {
+			...productInput,
+			name: 'Old pack',
+			servingsPerUnit: 8,
+			active: false
+		});
 		const before = await getCustomerDetail(a, ca.id);
-		expect(await invoke(importPreview, a)).toMatchObject({ existingPhones: [phone] });
-		expect(await invoke(importPreview, b)).toMatchObject({ existingPhones: [] });
-		const rows = [
-			{
-				name: 'Imported B customer',
-				phone,
-				productName: null,
-				qty: 30,
-				dosePerDay: 1,
-				lastOrderDate: today,
-				lastAction: null,
-				notes: null
-			}
+		expect(await invoke(importPreview, a)).toMatchObject({
+			existingPhones: [phone],
+			products: [{ name: 'ROOVE', servingsPerUnit: 1 }]
+		});
+		const date = addDays(today, -14);
+		const workbook = [
+			['Default', phone, null, 10, 1, date, 'Closing / Order'],
+			['Named', '081200000002', ' oLd PaCk ', 10, 1, date, 'Tidak ada respon'],
+			['New product', '081200000003', 'New pack', 10, 1, date, 'Customer belum berminat'],
+			['Reused product', '081200000004', ' neW PACk ', 10, 1, date],
+			['Lead', '081200000005', 'Unused name', null, null, null, 'Menunggu balasan']
 		];
-		const form = { fields: { rows: JSON.stringify(rows) } };
-		expect(await invoke(importActions.default, b, form)).toMatchObject({
+		const stats = newDbStats();
+		const observed = { ...b, db: getDb(instrumentD1(d1, stats)) };
+		const { rows, form, snapshot } = await importWorkbook(observed, workbook);
+		expect(stats.trips).toBe(1);
+		expect(snapshot.existingPhones).toEqual([]);
+		expect(rows[0]).toMatchObject({
+			review: {
+				product: { id: `prod_roove:${b.ownerId}`, servingsPerUnit: 10 },
+				plan: {
+					order: { daysSupply: 100 },
+					followUp: { kind: 'reorder', dueDate: addDays(date, 93) }
+				}
+			}
+		});
+		expect(rows[1]).toMatchObject({
+			review: {
+				plan: {
+					status: 'dormant',
+					order: { daysSupply: 80 },
+					followUp: { kind: 'winback', dueDate: addDays(date, 103) }
+				}
+			}
+		});
+		expect(rows[2]).toMatchObject({ review: { plan: { status: 'dormant', followUp: null } } });
+		expect(await invoke(importActions.default, observed, form)).toMatchObject({
 			ok: true,
-			imported: 1,
+			imported: 5,
 			skippedExisting: 0
 		});
-		const imported = await findByPhone(b, phone);
-		expect(await getCustomerDetail(b, imported?.id ?? '')).toMatchObject({
-			customer: { name: 'Imported B customer' },
-			openFollowUp: { dueDate: addDays(today, 23) },
-			lastOrder: { productName: 'Local default' }
-		});
+		expect(stats.trips).toBe(3);
+		for (const row of rows) {
+			if (row.status !== 'ready') throw new Error(`Unexpected skipped line ${row.line}`);
+			const { product, plan } = row.review;
+			const imported = await findByPhone(b, row.phone!);
+			const detail = await getCustomerDetail(b, imported?.id ?? '');
+			expect(detail?.customer).toMatchObject({ name: row.name, status: plan.status });
+			if (plan.order)
+				expect(detail?.lastOrder).toMatchObject({
+					orderDate: plan.order.orderDate,
+					daysSupply: plan.order.daysSupply,
+					productName: product?.name
+				});
+			else expect(detail?.lastOrder).toBeNull();
+			if (plan.followUp) {
+				expect(detail?.openFollowUp).toMatchObject({
+					kind: plan.followUp.kind,
+					dueDate: plan.followUp.dueDate
+				});
+				expect(!!detail?.openFollowUp?.contactedAt).toEqual(plan.followUp.contacted);
+			} else expect(detail?.openFollowUp).toBeNull();
+		}
+		expect((await listProducts(b)).map(({ name }) => name).sort()).toEqual([
+			'New pack',
+			'Old pack',
+			'ROOVE'
+		]);
+		expect((await listProducts(a)).map(({ name }) => name)).toEqual(['ROOVE']);
 		expect(await invoke(importActions.default, b, form)).toMatchObject({
 			status: 400,
 			data: { empty: true }
 		});
 		expect(await getCustomerDetail(a, ca.id)).toEqual(before);
+	});
+
+	it('skips orders missing a default product while importing rows without orders', async () => {
+		const crm = await account('import-no-default');
+		await d1.prepare('DELETE FROM product WHERE owner_id = ?').bind(crm.ownerId).run();
+		const { rows, form } = await importWorkbook(crm, [
+			['Missing default', '081200000001', null, 10, 1, today],
+			['No order', '081200000002', 'Unused', null, null, null],
+			['Named order', '081200000003', 'New', 10, 1, today]
+		]);
+		expect(rows.map(({ status }) => status)).toEqual(['missing_default_product', 'ready', 'ready']);
+		expect(await invoke(importActions.default, crm, form)).toMatchObject({ ok: true, imported: 2 });
+		expect((await listProducts(crm)).map(({ name }) => name)).toEqual(['New']);
+	});
+
+	it.each(['product', 'rules'] as const)(
+		'refreshes the preview after a %s change and skips phones that already exist',
+		async (changed) => {
+			const crm = await account(`import-edited-${changed}`);
+			const workbook = [
+				['Already saved', phone, null, 10, 1, today],
+				['Needs review', '081200000002', null, 10, 1, today]
+			];
+			const initial = await importWorkbook(crm, workbook);
+			await addCustomer(crm);
+			if (changed === 'product')
+				await updateProduct(crm, `prod_roove:${crm.ownerId}`, {
+					...productInput,
+					servingsPerUnit: 10
+				});
+			else await updateRules(crm, { ...defaults, leadDays: 5 });
+			const result = await invoke(importActions.default, crm, initial.form);
+			expect(result).toMatchObject({
+				status: 409,
+				data: { changedLines: [3], snapshot: { existingPhones: [phone] } }
+			});
+			expect(await findByPhone(crm, '6281200000002')).toBeNull();
+			const updated = await importWorkbook(crm, workbook);
+			expect(updated.rows.map(({ status }) => status)).toEqual(['existing', 'ready']);
+			const untouchedLine = JSON.parse(initial.form.fields.rows)[0];
+			const acceptedLine = JSON.parse(updated.form.fields.rows)[0];
+			expect(
+				await invoke(importActions.default, crm, {
+					fields: { rows: JSON.stringify([untouchedLine, acceptedLine]) }
+				})
+			).toMatchObject({
+				ok: true,
+				imported: 1,
+				skippedExisting: 1
+			});
+		}
+	);
+
+	it.each(['phone', 'product'] as const)(
+		'rolls back the whole import on an overlapping %s conflict',
+		async (conflict) => {
+			const crm = await account(`import-overlap-${conflict}`);
+			const { form } = await importWorkbook(crm, [
+				['First row', '081200000001', null, 10, 1, today],
+				['Conflicting row', '081200000002', 'New pack', 10, 1, today]
+			]);
+			let batches = 0;
+			const binding = new Proxy(d1, {
+				get(target, key, receiver) {
+					if (key === 'batch') {
+						return async (stmts: D1PreparedStatement[]) => {
+							if (++batches === 2) {
+								if (conflict === 'phone')
+									await addCustomer(crm, { ...customerInput, phone: '6281200000002' });
+								else await createProduct(crm, { ...productInput, name: 'NEW PACK' });
+							}
+							return target.batch(stmts);
+						};
+					}
+					const value: unknown = Reflect.get(target, key, receiver);
+					return typeof value === 'function' ? value.bind(target) : value;
+				}
+			});
+			const racing = { ...crm, db: getDb(binding) };
+			expect(await invoke(importActions.default, racing, form)).toMatchObject({
+				status: 409,
+				data: { changedLines: [3], snapshot: expect.any(Object) }
+			});
+			expect(batches).toBe(3);
+			expect(await findByPhone(crm, '6281200000001')).toBeNull();
+			expect(await listOrders(crm, { month: today.slice(0, 7) })).toMatchObject({ items: [] });
+		}
+	);
+
+	it('reports every invalid submitted order date before any writes, even for an existing phone', async () => {
+		const crm = await account('import-invalid-date');
+		await addCustomer(crm);
+		const { rows } = await importWorkbook(crm, [['Valid row', '081200000002', null, 10, 1, today]]);
+		const row = rows[0];
+		if (row.status !== 'ready') throw new Error('Invalid workbook fixture');
+		const valid = toImportSubmission(row);
+		const invalid = [
+			{ ...valid, line: 3, phone, lastOrderDate: '2026-02-30' },
+			{ ...valid, line: 4, phone: '081200000004', lastOrderDate: addDays(today, 2) },
+			{ ...valid, line: 5, phone: '081200000005', lastOrderDate: Number.MAX_VALUE }
+		];
+		const stats = newDbStats();
+		const observed = { ...crm, db: getDb(instrumentD1(d1, stats)) };
+		expect(
+			await invoke(importActions.default, observed, {
+				fields: { rows: JSON.stringify([valid, ...invalid]) }
+			})
+		).toMatchObject({
+			status: 400,
+			data: {
+				dateErrors: [
+					{ line: 3, issue: 'invalid_order_date' },
+					{ line: 4, issue: 'future_order_date' },
+					{ line: 5, issue: 'invalid_order_date' }
+				]
+			}
+		});
+		expect(stats.trips).toBe(0);
+		expect(await findByPhone(crm, '6281200000002')).toBeNull();
+	});
+
+	it('schedules a normal order after a verified fixture outlier is corrected', async () => {
+		const crm = await account('import-legacy-outlier');
+		const { id } = await addCustomer(crm);
+		const productId = `prod_roove:${crm.ownerId}`;
+		const wrongDate = addDays(today, 300);
+		const confirmedDate = addDays(today, -14);
+		const outlier = await createOrder(crm, {
+			...orderInput,
+			orderDate: wrongDate,
+			customerId: id,
+			productId
+		});
+		await d1.batch([
+			d1
+				.prepare(
+					'UPDATE customer_order SET order_date = ? WHERE owner_id = ? AND id = ? AND order_date = ?'
+				)
+				.bind(confirmedDate, crm.ownerId, outlier.orderId, wrongDate),
+			d1
+				.prepare(
+					"UPDATE follow_up SET due_date = ? WHERE owner_id = ? AND order_id = ? AND status = 'open'"
+				)
+				.bind(addDays(confirmedDate, 5), crm.ownerId, outlier.orderId)
+		]);
+		await expect(
+			invoke(orderActions.default, crm, {
+				fields: { ...orderInput, orderDate: today, customerId: id, productId }
+			})
+		).rejects.toMatchObject({ status: 303 });
+		expect(await getCustomerDetail(crm, id)).toMatchObject({
+			lastOrder: { orderDate: today },
+			openFollowUp: { kind: 'reorder', dueDate: addDays(today, 5) },
+			orders: [{ orderDate: today }, { orderDate: confirmedDate }]
+		});
 	});
 });

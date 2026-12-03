@@ -37,17 +37,23 @@ export class FormAction {
 	networkFailed = $state(false);
 	#onResult?: (input: AfterSubmitInput) => void | Promise<void>;
 	#inlineNetworkError: boolean;
+	#onError: (status?: number) => void | Promise<void>;
 
 	/**
 	 * `inlineNetworkError`: a long form shows its own "not saved" alert and retry button, so a
 	 * network failure sets `networkFailed` instead of raising a toast.
+	 * `onError`: uses action-specific feedback when the default error toast does not fit.
 	 */
 	constructor(
 		onResult?: (input: AfterSubmitInput) => void | Promise<void>,
-		{ inlineNetworkError = false }: { inlineNetworkError?: boolean } = {}
+		{
+			inlineNetworkError = false,
+			onError = reportActionError
+		}: { inlineNetworkError?: boolean; onError?: (status?: number) => void | Promise<void> } = {}
 	) {
 		this.#onResult = onResult;
 		this.#inlineNetworkError = inlineNetworkError;
+		this.#onError = onError;
 	}
 
 	/**
@@ -113,7 +119,7 @@ export class FormAction {
 			try {
 				if (input.result.type === 'error' && !input.result.status && this.#inlineNetworkError) {
 					this.networkFailed = true;
-				} else if (input.result.type === 'error') await reportActionError(input.result.status);
+				} else if (input.result.type === 'error') await this.#onError(input.result.status);
 				else if (this.#onResult) await this.#onResult(input);
 				else await input.update();
 			} finally {

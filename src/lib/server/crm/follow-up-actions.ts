@@ -15,9 +15,8 @@ import {
 } from './follow-ups.ts';
 import {
 	outcomeSchema,
-	resendSchema,
 	scheduleSchema,
-	sentSchema,
+	sendSchema,
 	saveTemplateSchema,
 	snoozeSchema,
 	undoOutcomeSchema,
@@ -29,20 +28,15 @@ import { requireCrm } from './scope.ts';
 
 const sent: Action = async ({ request, locals }) => {
 	const crm = requireCrm(locals);
-	const parsed = parseForm(await request.formData(), sentSchema);
+	const parsed = parseForm(await request.formData(), sendSchema);
 	if (!parsed.ok) return fail(400, { action: 'sent', errors: parsed.errors });
-	const undo = await markSent(
-		crm,
-		parsed.data.followUpId,
-		locals.user!.name,
-		parsed.data.body ?? null
-	);
+	const undo = await markSent(crm, parsed.data.followUpId, parsed.data.body);
 	return { ok: true, action: 'sent', undo };
 };
 
 const resend: Action = async ({ request, locals }) => {
 	const crm = requireCrm(locals);
-	const parsed = parseForm(await request.formData(), resendSchema);
+	const parsed = parseForm(await request.formData(), sendSchema);
 	if (!parsed.ok) return fail(400, { action: 'resend', errors: parsed.errors });
 	const undo = await logResend(crm, parsed.data.followUpId, parsed.data.body);
 	return { ok: true, action: 'resend', undo };

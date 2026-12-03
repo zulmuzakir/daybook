@@ -1,5 +1,4 @@
 import { todayIso } from '#lib/domain/dates.ts';
-import { waLink } from '#lib/domain/phone.ts';
 import { countOf } from '#lib/server/crm/batch.ts';
 import {
 	defaultProductQuery,
@@ -43,10 +42,10 @@ export const load: PageServerLoad = async ({ locals }) => {
 	const anyCustomer = customerRows.length > 0;
 	const csName = locals.user!.name;
 
-	const withWaUrl = (item: QueueItem) => {
+	const withMessage = (item: QueueItem) => {
 		const vars = templateVars(ctx, item.customer, item.lastOrder, csName);
 		const message = messageFor(ctx, item, item.customer, item.lastOrder, csName);
-		return { ...item, message, vars, waUrl: waLink(item.customer.phone, message) };
+		return { ...item, message, vars };
 	};
 
 	return {
@@ -56,10 +55,10 @@ export const load: PageServerLoad = async ({ locals }) => {
 		rules,
 		doneToday,
 		handled,
-		overdue: queue.overdue.map(withWaUrl),
-		dueToday: queue.today.map(withWaUrl),
-		waiting: queue.waiting.map(withWaUrl),
-		upcoming: queue.upcoming.map(withWaUrl)
+		overdue: queue.overdue.map(withMessage),
+		dueToday: queue.today.map(withMessage),
+		waiting: queue.waiting.map(withMessage),
+		upcoming: queue.upcoming.map(withMessage)
 	};
 };
 

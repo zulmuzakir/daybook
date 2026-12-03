@@ -2,7 +2,7 @@
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { toast } from 'svelte-sonner';
-	import { FormAction } from '#lib/form-action.svelte.ts';
+	import { createWhatsAppSend } from '#lib/whatsapp-send.ts';
 	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
@@ -39,17 +39,11 @@
 	const editHref = $derived(resolve('/(app)/customers/[id]/edit', { id: customer.id }));
 	const backHref = resolve('/(app)/customers');
 
-	const sentAction = new FormAction();
-	let sentForm: HTMLFormElement | undefined = $state();
+	const sent = createWhatsAppSend(() => panelItem);
 	let deleteOpen = $state(false);
 
-	function openWhatsApp() {
-		if (!panelItem) {
-			window.open(waLink(customer.phone), '_blank', 'noopener');
-			return;
-		}
-		window.open(panelItem.waUrl, '_blank', 'noopener');
-		sentForm?.requestSubmit();
+	function openChat() {
+		if (!panelItem) window.open(waLink(customer.phone), '_blank', 'noopener');
 	}
 
 	async function copyPhone() {
@@ -165,7 +159,15 @@
 		<div
 			class="fixed inset-x-0 bottom-[calc(72px+env(safe-area-inset-bottom))] z-10 flex gap-2 border-t border-rule bg-card px-4 py-2.5 shadow-[0_-6px_16px_color-mix(in_oklch,var(--shadow-tint)_5%,transparent)] *:h-12 *:flex-1 md:static md:z-auto md:gap-2.5 md:border-0 md:p-0 md:shadow-none md:*:h-11 xl:shrink-0 xl:*:flex-none desk:*:h-11"
 		>
-			<Button variant="whatsapp" class="px-2 font-semibold md:px-4" onclick={openWhatsApp}>
+			<Button
+				type={panelItem ? 'submit' : 'button'}
+				form={panelItem ? 'customer-header-send' : undefined}
+				variant="whatsapp"
+				class="px-2 font-semibold md:px-4"
+				disabled={sent.disabled}
+				aria-busy={sent.pending}
+				onclick={openChat}
+			>
 				<MessageCircleIcon class="size-[18px]" aria-hidden="true" />
 				{m.customer_action_wa()}
 			</Button>
@@ -181,8 +183,12 @@
 	</div>
 </header>
 
-<form bind:this={sentForm} method="post" action="?/sent" use:enhance={sentAction.enhance} hidden>
-	<input type="hidden" name="followUpId" value={panelItem?.followUpId ?? ''} />
-</form>
+<form
+	id="customer-header-send"
+	method="post"
+	action="?/sent"
+	use:enhance={sent.enhance}
+	hidden
+></form>
 
 <CustomerDeleteDialog bind:open={deleteOpen} name={customer.name} action="{editHref}?/delete" />
