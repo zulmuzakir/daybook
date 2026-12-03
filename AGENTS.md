@@ -35,7 +35,7 @@ flowchart LR
 - After a manual outcome, `planAfterOutcome()` decides the next follow-up: `retry`/`closing` after `retryDays`, up to `maxAttempts`, then the customer goes `dormant` with a `winback` after `winbackDays`. `planImportedCustomer()` maps the Excel "last action" column the same way.
 - One open follow-up per customer (partial unique index `follow_up_one_open_idx` on `(owner_id, customer_id)` where `status = 'open'`). Dates are `YYYY-MM-DD` strings in Asia/Jakarta (`todayIso()`, `src/lib/domain/dates.ts`); timestamps are epoch ms.
 - Each owner has one `setting` row and one `message_template` row per follow-up kind. Template placeholders: `{nama}`, `{cs}`, `{produk}` (`src/lib/domain/template.ts`). Migration `0005` provisions the default product, rules and templates on account insertion and backfills existing auth users. It refuses to migrate non-default legacy CRM data instead of assigning it to an account.
-- Insights (`src/lib/server/crm/insights.ts`): an order counts toward conversion only if its customer got a `wa_sent` activity in the 14 days up to its order date.
+- Monthly follow-up conversion in `src/lib/server/crm/insights.ts` counts distinct customers with a logged `wa_sent` in the selected Jakarta month. A contacted customer converts if they place an order on a contact date or within the following 14 calendar days, even across months. The rate excludes future-dated orders and stays provisional through day 14 after the last contact. The messages KPI counts every `wa_sent`.
 - `resolve()` takes route ids including the group: `resolve('/(app)/customers')`.
 - Add env var `ALLOWED_EMAILS` (comma-separated, case-insensitive); production: `wrangler secret put ALLOWED_EMAILS`.
 

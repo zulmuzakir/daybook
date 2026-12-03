@@ -537,7 +537,10 @@ describe('private CRM on D1', () => {
 			revenueThisMonth: 0,
 			previousRevenue: 0,
 			repeatOrdersThisMonth: 0,
-			convertedOrdersThisMonth: 0,
+			contactedCustomersThisMonth: 0,
+			convertedCustomersThisMonth: 0,
+			conversion: null,
+			conversionProvisional: false,
 			contactsThisMonth: 0
 		};
 		const statsA = await getInsights(a, date, month);
@@ -546,7 +549,10 @@ describe('private CRM on D1', () => {
 			revenueThisMonth: 85000,
 			previousRevenue: 110,
 			repeatOrdersThisMonth: 1,
-			convertedOrdersThisMonth: 1,
+			contactedCustomersThisMonth: 1,
+			convertedCustomersThisMonth: 1,
+			conversion: 1,
+			conversionProvisional: true,
 			contactsThisMonth: 1,
 			outcomesThisMonth: { ordered: 1 },
 			repeatCustomerRate: 1
@@ -652,6 +658,135 @@ describe('private CRM on D1', () => {
 		await updateRules(b, { ...defaults, retryDays: 4 });
 		expect(await queueCount(a, date)).toBe(1);
 		expect(await queueCount(b, date)).toBe(0);
+	});
+
+	it('attributes distinct contacted customers across the Jakarta month and 14-day boundaries', async () => {
+		const a = await account('cohort-a');
+		const b = await account('cohort-b');
+		const fixtures = [
+			{
+				crm: a,
+				id: 'cohort-repeat',
+				contacts: ['2025-10-31T17:00:00.000Z', '2025-11-01T17:00:00.000Z'],
+				orders: ['2025-11-01', '2025-11-01']
+			},
+			{
+				crm: a,
+				id: 'cohort-cross-month',
+				contacts: ['2025-11-30T16:59:59.999Z', '2025-11-30T17:00:00.000Z'],
+				orders: ['2025-12-14']
+			},
+			{
+				crm: a,
+				id: 'cohort-day-15',
+				contacts: ['2025-11-15T00:00:00.000Z'],
+				orders: ['2025-11-30']
+			},
+			{
+				crm: a,
+				id: 'cohort-prior-month-only',
+				contacts: ['2025-10-31T16:59:59.999Z'],
+				orders: ['2025-11-03']
+			},
+			{
+				crm: a,
+				id: 'cohort-future-order',
+				contacts: ['2025-11-29T00:00:00.000Z'],
+				orders: ['2025-12-10']
+			},
+			{
+				crm: a,
+				id: 'cohort-before-contact',
+				contacts: ['2025-11-05T00:00:00.000Z'],
+				orders: ['2025-11-04']
+			},
+			{
+				crm: a,
+				id: 'cohort-note',
+				type: 'note',
+				contacts: ['2025-11-08T00:00:00.000Z'],
+				orders: ['2025-11-08']
+			},
+			{
+				crm: b,
+				id: 'cohort-other-owner',
+				contacts: ['2025-11-12T00:00:00.000Z'],
+				orders: ['2025-11-27']
+			}
+		];
+		await d1.batch(
+			fixtures.flatMap(({ crm, id, contacts, orders, type }, i) => [
+				d1
+					.prepare('INSERT INTO customer (owner_id, id, name, phone) VALUES (?, ?, ?, ?)')
+					.bind(crm.ownerId, id, id, `62812000000${i}`),
+				...contacts.map((timestamp, n) =>
+					d1
+						.prepare(
+							'INSERT INTO activity (id, owner_id, customer_id, type, created_at) VALUES (?, ?, ?, ?, ?)'
+						)
+						.bind(`${id}-activity-${n}`, crm.ownerId, id, type ?? 'wa_sent', Date.parse(timestamp))
+				),
+				...orders.map((orderDate, n) =>
+					d1
+						.prepare(
+							'INSERT INTO customer_order (id, owner_id, customer_id, product_id, order_date, qty, dose_per_day, days_supply) VALUES (?, ?, ?, ?, ?, 1, 1, 1)'
+						)
+						.bind(`${id}-order-${n}`, crm.ownerId, id, `prod_roove:${crm.ownerId}`, orderDate)
+				)
+			])
+		);
+
+		const stats = newDbStats();
+		const observed = { ...a, db: getDb(instrumentD1(d1, stats)) };
+		expect(await getInsights(observed, '2025-12-09', '2025-11')).toMatchObject({
+			contactsThisMonth: 6,
+			contactedCustomersThisMonth: 5,
+			convertedCustomersThisMonth: 1,
+			conversion: 0.2,
+			conversionProvisional: true
+		});
+		expect(stats.trips).toBe(1);
+		expect(await getInsights(a, '2025-12-10', '2025-11')).toMatchObject({
+			convertedCustomersThisMonth: 2,
+			conversion: 0.4,
+			conversionProvisional: true
+		});
+		for (const [day, conversionProvisional] of [
+			['2025-12-14', true],
+			['2025-12-15', false]
+		] as const) {
+			expect(await getInsights(a, day, '2025-11')).toMatchObject({
+				convertedCustomersThisMonth: 3,
+				conversion: 0.6,
+				conversionProvisional
+			});
+		}
+		expect(await getInsights(a, '2025-12-16', '2025-12')).toMatchObject({
+			contactsThisMonth: 1,
+			contactedCustomersThisMonth: 1,
+			convertedCustomersThisMonth: 1,
+			conversion: 1,
+			conversionProvisional: false
+		});
+		expect(await getInsights(a, '2025-12-16', '2025-10')).toMatchObject({
+			contactedCustomersThisMonth: 1,
+			convertedCustomersThisMonth: 1,
+			conversion: 1
+		});
+		expect(await getInsights(b, '2025-12-16', '2025-11')).toMatchObject({
+			contactsThisMonth: 1,
+			contactedCustomersThisMonth: 1,
+			convertedCustomersThisMonth: 0,
+			conversion: 0,
+			conversionProvisional: false
+		});
+		expect(await getInsights(b, '2025-12-16', '2025-10')).toMatchObject({
+			contactsThisMonth: 0,
+			contactedCustomersThisMonth: 0,
+			convertedCustomersThisMonth: 0,
+			conversion: null,
+			conversionProvisional: false
+		});
 	});
 
 	it('rejects foreign actions and mixed undo ids without affecting either customer', async () => {
