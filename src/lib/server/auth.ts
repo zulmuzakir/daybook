@@ -26,11 +26,25 @@ export const createAuth = (db: Db) =>
 		advanced: { database: { validateSchema: false } },
 		// Protected requests must check the live session in D1.
 		session: { cookieCache: { enabled: false } },
+		account: { accountLinking: { disableImplicitLinking: true } },
+		user: {
+			validateUserInfo: ({ user, source }) => {
+				if (
+					source.oauth?.providerId !== 'google' ||
+					user.emailVerified !== true ||
+					!isAllowedEmail(user.email, allowed)
+				) {
+					return { error: 'not_allowed' };
+				}
+			}
+		},
 		socialProviders: {
 			google: {
 				clientId: GOOGLE_CLIENT_ID,
 				clientSecret: GOOGLE_CLIENT_SECRET,
-				prompt: 'select_account'
+				prompt: 'select_account',
+				// Keep the per-request allowlist check in sync after an approved email change.
+				overrideUserInfoOnSignIn: true
 			}
 		},
 		databaseHooks: {
