@@ -17,3 +17,6 @@ bun.lockb
 # Vendored agent skills (managed by `npx skills`)
 /.agents/
 /skills-lock.json
+
+# Local agent state (git-excluded, not part of the project)
+/.commandcode/

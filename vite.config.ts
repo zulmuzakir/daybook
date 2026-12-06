@@ -26,6 +26,8 @@ export default defineConfig({
 					'img-src': ['self', 'data:', 'https:'],
 					'font-src': ['self'],
 					'connect-src': ['self'],
+					// read-excel-file parses in a Web Worker created from a blob: URL.
+					'worker-src': ['self', 'blob:'],
 					'frame-ancestors': ['none'],
 					'object-src': ['none'],
 					'base-uri': ['self'],
