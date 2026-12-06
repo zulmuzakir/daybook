@@ -8,7 +8,16 @@
 		"binding": "ASSETS",
 		"directory": ".svelte-kit/cloudflare"
 	},
-	"d1_databases": [{ "binding": "DB", "database_name": "daybook-db", "migrations_dir": "drizzle" }],
+	// `database_id` is not a secret. Get it from `wrangler d1 create daybook-db`; every fork must
+	// create its own database and paste its id here.
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "daybook-db",
+			"database_id": "",
+			"migrations_dir": "drizzle"
+		}
+	],
 	"ratelimits": [
 		{
 			"name": "OAUTH_START_LIMITER",
