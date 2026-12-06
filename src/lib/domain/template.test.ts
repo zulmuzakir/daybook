@@ -8,24 +8,24 @@ describe('renderTemplate', () => {
 		expect(
 			renderTemplate('Halo {nama}, {produk} dari {cs}', {
 				nama: 'Ana',
-				produk: 'ROOVE',
+				produk: 'Produk utama',
 				cs: 'Vina'
 			})
-		).toBe('Halo Ana, ROOVE dari Vina');
+		).toBe('Halo Ana, Produk utama dari Vina');
 	});
 	it('does not fill a placeholder that a value introduces', () => {
-		expect(renderTemplate('{nama} | {produk}', { nama: '{produk}', produk: 'ROOVE', cs: '' })).toBe(
-			'{produk} | ROOVE'
-		);
+		expect(
+			renderTemplate('{nama} | {produk}', { nama: '{produk}', produk: 'Produk utama', cs: '' })
+		).toBe('{produk} | Produk utama');
 	});
 });
 
 describe('toTemplate', () => {
 	it('puts placeholders back, longest value first', () => {
 		expect(
-			toTemplate('Halo Kak Ibu Ratna, ini Vina. Stok ROOVE…', {
+			toTemplate('Halo Kak Ibu Ratna, ini Vina. Stok Produk utama…', {
 				nama: 'Ibu Ratna',
-				produk: 'ROOVE',
+				produk: 'Produk utama',
 				cs: 'Vina'
 			})
 		).toBe('Halo Kak {nama}, ini {cs}. Stok {produk}…');
@@ -41,7 +41,11 @@ describe('toTemplate', () => {
 	});
 	it('matches the longest value first', () => {
 		expect(
-			toTemplate('Stok ROOVE Plus, ROOVE biasa', { nama: '', produk: 'ROOVE Plus', cs: 'ROOVE' })
+			toTemplate('Stok Produk Plus, Produk biasa', {
+				nama: '',
+				produk: 'Produk Plus',
+				cs: 'Produk'
+			})
 		).toBe('Stok {produk}, {cs} biasa');
 	});
 	it('prefers the longer value over a shorter one inside it', () => {
@@ -61,7 +65,9 @@ describe('toTemplate', () => {
 		expect(toTemplate('ana ANA Ana', { ...none, nama: 'Ana' })).toBe('ana ANA {nama}');
 	});
 	it('uses the first key in order when two keys hold the same value', () => {
-		expect(toTemplate('ROOVE', { nama: 'ROOVE', produk: 'ROOVE', cs: '' })).toBe('{nama}');
+		expect(
+			toTemplate('Produk utama', { nama: 'Produk utama', produk: 'Produk utama', cs: '' })
+		).toBe('{nama}');
 	});
 	it('stops a value at punctuation', () => {
 		expect(toTemplate('Kak Warces? Ya', { ...none, nama: 'Kak Warces' })).toBe('{nama}? Ya');
@@ -75,7 +81,7 @@ describe('toTemplate', () => {
 		);
 	});
 	it('round-trips a rendered template', () => {
-		const vars = { nama: 'Ibu Ratna', produk: 'ROOVE', cs: 'Vina' };
+		const vars = { nama: 'Ibu Ratna', produk: 'Produk utama', cs: 'Vina' };
 		const body = 'Halo Kak {nama}, ini {cs}. Stok {produk}';
 		expect(toTemplate(renderTemplate(body, vars), vars)).toBe(body);
 	});

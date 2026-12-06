@@ -13,8 +13,8 @@ const snapshot: ImportSnapshot = {
 	today: '2026-11-07',
 	rules: { leadDays: 3, retryDays: 2, maxAttempts: 3, winbackDays: 30 },
 	products: [
-		{ id: 'inactive', name: 'Old ROOVE', active: false, servingsPerUnit: 10 },
-		{ id: 'roove', name: 'ROOVE', active: true, servingsPerUnit: 1 }
+		{ id: 'inactive', name: 'Old product', active: false, servingsPerUnit: 10 },
+		{ id: 'main', name: 'Produk utama', active: true, servingsPerUnit: 1 }
 	],
 	existingPhones: []
 };
@@ -44,7 +44,7 @@ describe('mapCustomerSheet', () => {
 			[
 				['Customer list'],
 				header,
-				[1, 'Ayu', '0812-0000-001', 'ROOVE', 50, 2, '2026-10-30', 'Sudah Follow Up', null],
+				[1, 'Ayu', '0812-0000-001', 'Produk utama', 50, 2, '2026-10-30', 'Sudah Follow Up', null],
 				[2, 'Budi', 628120000001, null, null, null, null, null, null],
 				[3, 'Cici', new Date('2026-01-01T00:00:00Z'), null, null, null, null, null, null],
 				[4, '', '0811111111111', null, null, null, null, null, null]
@@ -87,7 +87,7 @@ describe('mapCustomerSheet', () => {
 		const res = mapCustomerSheet(
 			[
 				header,
-				[1, 'Named', '081200000010', ' old roove ', 10, 1, '2026-10-24', 'Closing / Order'],
+				[1, 'Named', '081200000010', ' old product ', 10, 1, '2026-10-24', 'Closing / Order'],
 				[2, 'Default', '081200000011', null, 10, 1, '2026-10-24', 'Customer belum berminat']
 			],
 			catalog

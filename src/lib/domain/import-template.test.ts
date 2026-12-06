@@ -3,10 +3,10 @@ import readXlsxFile from 'read-excel-file/node';
 import { describe, expect, it } from 'vitest';
 import { mapCustomerSheet } from './import-sheet.ts';
 
-// Guards static/templates/maido-book-import.xlsx (built by `pnpm template:build`) against drift
+// Guards static/templates/daybook-import.xlsx (built by `pnpm template:build`) against drift
 // from the parser.
 const TEMPLATE = fileURLToPath(
-	new URL('../../../static/templates/maido-book-import.xlsx', import.meta.url)
+	new URL('../../../static/templates/daybook-import.xlsx', import.meta.url)
 );
 const rules = { leadDays: 3, retryDays: 2, maxAttempts: 3, winbackDays: 30 };
 const snapshot = { today: '2026-11-07', rules, products: [], existingPhones: [] };

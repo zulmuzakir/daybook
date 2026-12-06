@@ -1,6 +1,6 @@
 {
 	"$schema": "./node_modules/wrangler/config-schema.json",
-	"name": "maido-book",
+	"name": "daybook",
 	"compatibility_date": "2026-11-07",
 	"compatibility_flags": ["nodejs_als"],
 	"main": ".svelte-kit/cloudflare/_worker.js",
@@ -8,9 +8,7 @@
 		"binding": "ASSETS",
 		"directory": ".svelte-kit/cloudflare"
 	},
-	"d1_databases": [
-		{ "binding": "DB", "database_name": "maido-book-db", "migrations_dir": "drizzle" }
-	],
+	"d1_databases": [{ "binding": "DB", "database_name": "daybook-db", "migrations_dir": "drizzle" }],
 	"ratelimits": [
 		{
 			"name": "OAUTH_START_LIMITER",

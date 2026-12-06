@@ -69,7 +69,7 @@ const defaultTemplates = {
 		'Halo Kak {nama}, ini {cs}. Kemarin Kakak sempat tertarik dengan {produk}. Mau {cs} bantu siapkan ordernya sekarang?'
 };
 const productInput = {
-	name: 'ROOVE',
+	name: 'Produk utama',
 	unitLabel: 'sachet',
 	servingsPerUnit: 1,
 	price: 12345,
@@ -206,12 +206,12 @@ describe('private CRM on D1', () => {
 			expect(page).toMatchObject({ rules: defaults, templates: defaultTemplates });
 			expect(page?.products).toEqual([
 				{
-					id: `prod_roove:${crm.ownerId}`,
-					name: 'ROOVE',
+					id: `default:${crm.ownerId}`,
+					name: 'Produk utama',
 					unitLabel: 'sachet',
 					servingsPerUnit: 1,
 					active: true,
-					price: 10100,
+					price: 0,
 					createdAt: expect.any(Date)
 				}
 			]);
@@ -231,10 +231,11 @@ describe('private CRM on D1', () => {
 				fields: { kind: 'retry', body: 'Retry {produk}' }
 			})
 		).toMatchObject({ ok: true, action: 'saveTemplate' });
-		expect(await updateProduct(a, 'prod_roove:backfill', productInput)).toEqual({ ok: true });
-		expect(await updateProduct(b, 'prod_roove:signup', { ...productInput, active: false })).toEqual(
-			{ ok: false, errors: { active: 'last_active' } }
-		);
+		expect(await updateProduct(a, 'default:backfill', productInput)).toEqual({ ok: true });
+		expect(await updateProduct(b, 'default:signup', { ...productInput, active: false })).toEqual({
+			ok: false,
+			errors: { active: 'last_active' }
+		});
 		for (const crm of [a, b])
 			expect(await createProduct(crm, { ...productInput, name: 'Fiber' })).toEqual({ ok: true });
 		expect(await createProduct(a, { ...productInput, name: 'fiBER' })).toEqual({
@@ -251,12 +252,12 @@ describe('private CRM on D1', () => {
 			retry: 'Retry {produk}'
 		});
 		expect(await listProducts(a)).toEqual(
-			expect.arrayContaining([expect.objectContaining({ id: 'prod_roove:backfill', price: 12345 })])
+			expect.arrayContaining([expect.objectContaining({ id: 'default:backfill', price: 12345 })])
 		);
 		expect(await getRules(b)).toEqual(defaults);
 		expect(toTemplates(await templatesQuery(b))).toEqual(defaultTemplates);
 		expect(await listProducts(b)).toEqual(
-			expect.arrayContaining([expect.objectContaining({ id: 'prod_roove:signup', price: 10100 })])
+			expect.arrayContaining([expect.objectContaining({ id: 'default:signup', price: 0 })])
 		);
 
 		const sa = await addCustomer(a);
@@ -283,10 +284,10 @@ describe('private CRM on D1', () => {
 			'INSERT INTO customer_order (id, owner_id, customer_id, product_id, order_date, qty, dose_per_day, days_supply) VALUES (?, ?, ?, ?, ?, 8, 1, 8)'
 		);
 		await expect(
-			badOrder.bind('bad-product', a.ownerId, ca.id, `prod_roove:${b.ownerId}`, date).run()
+			badOrder.bind('bad-product', a.ownerId, ca.id, `default:${b.ownerId}`, date).run()
 		).rejects.toThrow(/FOREIGN KEY/);
 		await expect(
-			badOrder.bind('bad-customer', a.ownerId, cb.id, `prod_roove:${a.ownerId}`, date).run()
+			badOrder.bind('bad-customer', a.ownerId, cb.id, `default:${a.ownerId}`, date).run()
 		).rejects.toThrow(/FOREIGN KEY/);
 		await expect(
 			d1
@@ -299,12 +300,12 @@ describe('private CRM on D1', () => {
 		const ownOrder = await createOrder(a, {
 			...orderInput,
 			customerId: ca.id,
-			productId: `prod_roove:${a.ownerId}`
+			productId: `default:${a.ownerId}`
 		});
 		const foreignOrder = await createOrder(b, {
 			...orderInput,
 			customerId: cb.id,
-			productId: `prod_roove:${b.ownerId}`
+			productId: `default:${b.ownerId}`
 		});
 		const badLink = d1.prepare(
 			"INSERT INTO activity (id, owner_id, customer_id, type, order_id) VALUES ('bad-link', ?, ?, 'note', ?)"
@@ -322,7 +323,7 @@ describe('private CRM on D1', () => {
 				.run()
 		).rejects.toThrow(/same customer and owner/);
 		await expect(
-			d1.prepare('DELETE FROM product WHERE id = ?').bind(`prod_roove:${a.ownerId}`).run()
+			d1.prepare('DELETE FROM product WHERE id = ?').bind(`default:${a.ownerId}`).run()
 		).rejects.toThrow(/FOREIGN KEY/);
 		const oldHistory = await getCustomerDetail(a, ca.id);
 		await deleteOrder(a, ca.id, ownOrder.orderId);
@@ -338,7 +339,7 @@ describe('private CRM on D1', () => {
 		await createOrder(a, {
 			...orderInput,
 			customerId: ca.id,
-			productId: `prod_roove:${a.ownerId}`
+			productId: `default:${a.ownerId}`
 		});
 		const beforeB = await getCustomerDetail(b, cb.id);
 		await d1.prepare('DELETE FROM "user" WHERE id = ?').bind(a.ownerId).run();
@@ -420,7 +421,7 @@ describe('private CRM on D1', () => {
 			const inputs = [firstDate, secondDate].map((orderDate, index) => ({
 				...orderInput,
 				customerId: target.id,
-				productId: `prod_roove:${crm.ownerId}`,
+				productId: `default:${crm.ownerId}`,
 				orderDate,
 				qty: 36,
 				dosePerDay: index + 2
@@ -495,7 +496,7 @@ describe('private CRM on D1', () => {
 				createOrder(crm, {
 					...orderInput,
 					customerId: target.id,
-					productId: `prod_roove:${crm.ownerId}`
+					productId: `default:${crm.ownerId}`
 				})
 			).rejects.toThrow();
 			expect(await getCustomerDetail(crm, target.id)).toEqual(before);
@@ -514,7 +515,7 @@ describe('private CRM on D1', () => {
 			orderDate: '2025-04-29',
 			totalPaid: 110,
 			customerId: ca.id,
-			productId: `prod_roove:${a.ownerId}`
+			productId: `default:${a.ownerId}`
 		});
 		await d1
 			.prepare(
@@ -525,7 +526,7 @@ describe('private CRM on D1', () => {
 		const order = await createOrder(a, {
 			...orderInput,
 			customerId: ca.id,
-			productId: `prod_roove:${a.ownerId}`
+			productId: `default:${a.ownerId}`
 		});
 		await d1
 			.prepare('UPDATE follow_up SET completed_at = ? WHERE owner_id = ? AND order_id = ?')
@@ -588,7 +589,7 @@ describe('private CRM on D1', () => {
 		expect(await invoke(detail, a, { id: ca.id })).toMatchObject({
 			customer: { id: ca.id },
 			orders: expect.arrayContaining([
-				expect.objectContaining({ id: order.orderId, productName: 'ROOVE' })
+				expect.objectContaining({ id: order.orderId, productName: 'Produk utama' })
 			]),
 			activities: expect.arrayContaining([
 				expect.objectContaining({
@@ -631,7 +632,7 @@ describe('private CRM on D1', () => {
 			...orderInput,
 			totalPaid: 912,
 			customerId: cb.id,
-			productId: `prod_roove:${b.ownerId}`
+			productId: `default:${b.ownerId}`
 		});
 		expect(await listOrders(b, { month })).toMatchObject({
 			count: 1,
@@ -731,7 +732,7 @@ describe('private CRM on D1', () => {
 						.prepare(
 							'INSERT INTO customer_order (id, owner_id, customer_id, product_id, order_date, qty, dose_per_day, days_supply) VALUES (?, ?, ?, ?, ?, 1, 1, 1)'
 						)
-						.bind(`${id}-order-${n}`, crm.ownerId, id, `prod_roove:${crm.ownerId}`, orderDate)
+						.bind(`${id}-order-${n}`, crm.ownerId, id, `default:${crm.ownerId}`, orderDate)
 				)
 			])
 		);
@@ -799,7 +800,7 @@ describe('private CRM on D1', () => {
 		const order = await createOrder(a, {
 			...orderInput,
 			customerId: ca.id,
-			productId: `prod_roove:${a.ownerId}`
+			productId: `default:${a.ownerId}`
 		});
 		const aBefore = await getCustomerDetail(a, ca.id);
 		const aOpen = aBefore!.openFollowUp!.id;
@@ -819,15 +820,15 @@ describe('private CRM on D1', () => {
 			() => invoke(queueActions.schedule, b, { fields: { customerId: ca.id, dueDate } }),
 			() =>
 				invoke(orderActions.default, b, {
-					fields: { ...orderInput, customerId: ca.id, productId: `prod_roove:${b.ownerId}` }
+					fields: { ...orderInput, customerId: ca.id, productId: `default:${b.ownerId}` }
 				}),
 			() =>
 				invoke(orderActions.default, b, {
-					fields: { ...orderInput, customerId: cb.id, productId: `prod_roove:${a.ownerId}` }
+					fields: { ...orderInput, customerId: cb.id, productId: `default:${a.ownerId}` }
 				}),
 			() =>
 				invoke(settingsActions.updateProduct, b, {
-					fields: { productId: `prod_roove:${a.ownerId}` }
+					fields: { productId: `default:${a.ownerId}` }
 				}),
 			() => invoke(queueActions.sent, b, { fields: { followUpId: aOpen, body: 'not yours' } }),
 			() => invoke(queueActions.resend, b, { fields: { followUpId: aOpen, body: 'not yours' } }),
@@ -940,7 +941,7 @@ describe('private CRM on D1', () => {
 					...orderInput,
 					orderDate: today,
 					customerId: cb.id,
-					productId: `prod_roove:${b.ownerId}`
+					productId: `default:${b.ownerId}`
 				}
 			})
 		).rejects.toMatchObject({ status: 303 });
@@ -976,7 +977,7 @@ describe('private CRM on D1', () => {
 		const b = await account('import-b');
 		const ca = await addCustomer(a);
 		await updateRules(b, { ...defaults, leadDays: 7 });
-		await updateProduct(b, `prod_roove:${b.ownerId}`, { ...productInput, servingsPerUnit: 10 });
+		await updateProduct(b, `default:${b.ownerId}`, { ...productInput, servingsPerUnit: 10 });
 		await createProduct(b, {
 			...productInput,
 			name: 'Old pack',
@@ -986,7 +987,7 @@ describe('private CRM on D1', () => {
 		const before = await getCustomerDetail(a, ca.id);
 		expect(await invoke(importPreview, a)).toMatchObject({
 			existingPhones: [phone],
-			products: [{ name: 'ROOVE', servingsPerUnit: 1 }]
+			products: [{ name: 'Produk utama', servingsPerUnit: 1 }]
 		});
 		const date = addDays(today, -14);
 		const workbook = [
@@ -1003,7 +1004,7 @@ describe('private CRM on D1', () => {
 		expect(snapshot.existingPhones).toEqual([]);
 		expect(rows[0]).toMatchObject({
 			review: {
-				product: { id: `prod_roove:${b.ownerId}`, servingsPerUnit: 10 },
+				product: { id: `default:${b.ownerId}`, servingsPerUnit: 10 },
 				plan: {
 					order: { daysSupply: 100 },
 					followUp: { kind: 'reorder', dueDate: addDays(date, 93) }
@@ -1050,9 +1051,9 @@ describe('private CRM on D1', () => {
 		expect((await listProducts(b)).map(({ name }) => name).sort()).toEqual([
 			'New pack',
 			'Old pack',
-			'ROOVE'
+			'Produk utama'
 		]);
-		expect((await listProducts(a)).map(({ name }) => name)).toEqual(['ROOVE']);
+		expect((await listProducts(a)).map(({ name }) => name)).toEqual(['Produk utama']);
 		expect(await invoke(importActions.default, b, form)).toMatchObject({
 			status: 400,
 			data: { empty: true }
@@ -1084,7 +1085,7 @@ describe('private CRM on D1', () => {
 			const initial = await importWorkbook(crm, workbook);
 			await addCustomer(crm);
 			if (changed === 'product')
-				await updateProduct(crm, `prod_roove:${crm.ownerId}`, {
+				await updateProduct(crm, `default:${crm.ownerId}`, {
 					...productInput,
 					servingsPerUnit: 10
 				});
@@ -1182,7 +1183,7 @@ describe('private CRM on D1', () => {
 	it('schedules a normal order after a verified fixture outlier is corrected', async () => {
 		const crm = await account('import-legacy-outlier');
 		const { id } = await addCustomer(crm);
-		const productId = `prod_roove:${crm.ownerId}`;
+		const productId = `default:${crm.ownerId}`;
 		const wrongDate = addDays(today, 300);
 		const confirmedDate = addDays(today, -14);
 		const outlier = await createOrder(crm, {

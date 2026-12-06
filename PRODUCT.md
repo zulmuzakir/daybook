@@ -35,7 +35,7 @@ Run-out prediction plus a WhatsApp-first workflow. The follow-up date is derived
 
 ## Brand Commitments
 
-The product name is **Maido Book** (confirmed; in `messages/{id,en}.json` as `app_name`). The Worker is `maido-book` and the D1 database `maido-book-db`. No logo, voice guide, or other brand assets exist yet.
+The product name is **Daybook** (confirmed; in `messages/{id,en}.json` as `app_name`). The Worker is `daybook` and the D1 database `daybook-db`. There is no product branding: the seeded default product is a neutral "Produk utama", and the UI uses a plain purple palette rather than a partner brand. No logo, voice guide, or other brand assets exist yet.
 
 ## Evidence on Hand
 

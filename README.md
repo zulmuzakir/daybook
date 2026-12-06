@@ -1,4 +1,4 @@
-# Maido Book
+# Daybook
 
 A customer-service follow-up CRM for a consumable product. It has a daily follow-up queue, customers, orders that schedule the next reorder follow-up, insights, settings (products, rules, WhatsApp templates) and Excel import. WhatsApp messages are sent through `wa.me` links. The UI is in Indonesian (default) and English.
 
@@ -82,8 +82,8 @@ start with defaults and can be edited independently.
 | `pnpm build`                 | `wrangler types` and `vite build`                                       |
 | `pnpm preview`               | `wrangler dev` on the built worker, port 4173                           |
 | `pnpm db:generate`           | `drizzle-kit generate`: new SQL migration in `drizzle/` from the schema |
-| `pnpm db:migrate:local`      | Apply migrations to the local `maido-book-db`                           |
-| `pnpm db:migrate:remote`     | Apply migrations to the remote `maido-book-db`                          |
+| `pnpm db:migrate:local`      | Apply migrations to the local `daybook-db`                              |
+| `pnpm db:migrate:remote`     | Apply migrations to the remote `daybook-db`                             |
 | `pnpm db:seed:local <email>` | Load demo data for an existing local account                            |
 | `pnpm deploy`                | `pnpm build` and `wrangler deploy`                                      |
 
@@ -91,7 +91,7 @@ Run `pnpm check`, `pnpm lint` and `pnpm test` before committing.
 
 ## Deploy
 
-The worker is `maido-book`. `wrangler.jsonc` binds `DB` to the D1 database `maido-book-db` and applies migrations from `drizzle/`.
+The worker is `daybook`. `wrangler.jsonc` binds `DB` to the D1 database `daybook-db` and applies migrations from `drizzle/`.
 
 1. Apply the migrations to the remote database:
 

@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-**Maido Book** (package `maido-book`; the Worker is `maido-book` and the D1 database `maido-book-db`) is an early-stage CRM. It is a SvelteKit 3 / Svelte 5 app deployed to **Cloudflare Workers** with a **D1** (SQLite) database. It has Google sign-in (better-auth) and two locales, Indonesian (default) and English, through Paraglide. It is a CS follow-up CRM for a consumable product: daily follow-up queue (`/`), customers, orders (each order schedules the next reorder follow-up), insights, settings (products, rules, WhatsApp templates), Excel import (`/import`) and `/more` (the phone's "Lainnya" page: remaining nav items and preferences). WhatsApp messages are sent through `wa.me` links (`waLink()` in `src/lib/domain/phone.ts`); there is no WhatsApp API integration. Sign-in is limited to the `ALLOWED_EMAILS` allowlist.
+**Daybook** (package `daybook`; the Worker is `daybook` and the D1 database `daybook-db`) is an early-stage CRM. It is a SvelteKit 3 / Svelte 5 app deployed to **Cloudflare Workers** with a **D1** (SQLite) database. It has Google sign-in (better-auth) and two locales, Indonesian (default) and English, through Paraglide. It is a CS follow-up CRM for a consumable product: daily follow-up queue (`/`), customers, orders (each order schedules the next reorder follow-up), insights, settings (products, rules, WhatsApp templates), Excel import (`/import`) and `/more` (the phone's "Lainnya" page: remaining nav items and preferences). WhatsApp messages are sent through `wa.me` links (`waLink()` in `src/lib/domain/phone.ts`); there is no WhatsApp API integration. Sign-in is limited to the `ALLOWED_EMAILS` allowlist.
 
 ## Architecture & Data Flow
 
@@ -34,7 +34,7 @@ flowchart LR
 - Core rule: `followUpDue = orderDate + max(0, ceil(qty × servingsPerUnit / dosePerDay) − leadDays)` (`daysOfSupply` and `reorderDueDate` in `src/lib/domain/follow-up.ts`). Pure client-safe domain code lives in `src/lib/domain/` (unit-tested); DB access in `src/lib/server/crm/`.
 - After a manual outcome, `planAfterOutcome()` decides the next follow-up: `retry`/`closing` after `retryDays`, up to `maxAttempts`, then the customer goes `dormant` with a `winback` after `winbackDays`. `planImportedCustomer()` maps the Excel "last action" column the same way.
 - One open follow-up per customer (partial unique index `follow_up_one_open_idx` on `(owner_id, customer_id)` where `status = 'open'`). Dates are `YYYY-MM-DD` strings in Asia/Jakarta (`todayIso()`, `src/lib/domain/dates.ts`); timestamps are epoch ms.
-- Each owner has one `setting` row and one `message_template` row per follow-up kind. Template placeholders: `{nama}`, `{cs}`, `{produk}` (`src/lib/domain/template.ts`). Migration `0005` provisions the default product, rules and templates on account insertion and backfills existing auth users. It refuses to migrate non-default legacy CRM data instead of assigning it to an account.
+- Each owner has one `setting` row and one `message_template` row per follow-up kind. Template placeholders: `{nama}`, `{cs}`, `{produk}` (`src/lib/domain/template.ts`). Migration `0005` provisions the default product, rules and templates on account insertion and backfills existing auth users; it refuses to migrate non-default legacy CRM data instead of assigning it to an account. Migration `0006` replaces the former branded default product with a neutral `default:<owner_id>` / "Produk utama" at price 0 for existing accounts and recreates the provisioning trigger. There is no product branding in the schema or the seed.
 - Monthly follow-up conversion in `src/lib/server/crm/insights.ts` counts distinct customers with a logged `wa_sent` in the selected Jakarta month. A contacted customer converts if they place an order on a contact date or within the following 14 calendar days, even across months. The rate excludes future-dated orders and stays provisional through day 14 after the last contact. The messages KPI counts every `wa_sent`.
 - `resolve()` takes route ids including the group: `resolve('/(app)/customers')`.
 - Add env var `ALLOWED_EMAILS` (comma-separated, case-insensitive); production: `wrangler secret put ALLOWED_EMAILS`.
@@ -76,7 +76,7 @@ pnpm deploy             # build + wrangler deploy
 
 pnpm gen                # regenerate worker-configuration.d.ts after editing wrangler.jsonc
 pnpm db:generate        # drizzle-kit generate → drizzle/NNNN_*.sql
-pnpm db:migrate:local   # apply to local D1 (maido-book-db)
+pnpm db:migrate:local   # apply to local D1 (daybook-db)
 pnpm db:migrate:remote  # apply to remote D1
 pnpm db:seed:local <email> # load demo data for an existing local account
 pnpm auth:schema        # regenerate src/lib/server/db/auth.schema.ts from auth config
@@ -111,7 +111,7 @@ pnpm paraglide          # recompile messages (the vite plugin also does this on 
 - `src/app.d.ts`: `App.Locals` (`user?`, `session?`, `db`, `auth`) and `App.PageState` (`item?`, the follow-up open in the phone's shallow-routed queue detail)
 - `src/env.ts`: env var declarations (`ORIGIN`, `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `ALLOWED_EMAILS`)
 - `vite.config.ts`: SvelteKit plugin and adapter (there is **no** `svelte.config.js`), Paraglide plugin, Vitest config
-- `wrangler.jsonc`: worker `maido-book`, D1 binding `DB` → `maido-book-db`, `nodejs_als` flag
+- `wrangler.jsonc`: worker `daybook`, D1 binding `DB` → `daybook-db`, `nodejs_als` flag
 - `drizzle.config.ts`: sqlite dialect, schema `src/lib/server/db/schema.ts`, out `drizzle/`
 - `src/lib/server/db/crm.schema.ts`: CRM tables (`product`, `customer`, `customer_order`, `follow_up`, `activity`, `setting`, `message_template`)
 - `project.inlang/settings.json`: locales `["id","en"]`, base `id`

@@ -43,6 +43,13 @@
       "when": 1795624617588,
       "tag": "0005_personal_crm",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796570000000,
+      "tag": "0006_neutral_default_product",
+      "breakpoints": true
     }
   ]
 }

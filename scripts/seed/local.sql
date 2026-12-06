@@ -2,7 +2,7 @@
 --   pnpm db:seed:local <existing-google-email>
 -- Idempotent: only replaces fixtures owned by the selected account.
 -- Dates are relative to today in Asia/Jakarta, so the queue always has every state.
--- Demo calculations assume the initial rules: lead 3 days, retry 2 days, 3 attempts. ROOVE has 1 serving per sachet,
+-- Demo calculations assume the initial rules: lead 3 days, retry 2 days, 3 attempts. The default product has 1 serving per sachet,
 -- so an order of qty = units × dose lasts `units` days and its follow-up is due units − 3 days later.
 --
 -- Customers 001–112:
@@ -31,8 +31,11 @@ DELETE FROM follow_up WHERE owner_id = __SEED_OWNER__ AND instr(id, ('seed_' || 
 DELETE FROM customer_order WHERE owner_id = __SEED_OWNER__ AND instr(id, ('seed_' || hex(__SEED_OWNER__) || '_')) = 1;
 DELETE FROM customer WHERE owner_id = __SEED_OWNER__ AND instr(id, ('seed_' || hex(__SEED_OWNER__) || '_')) = 1;
 
-INSERT OR IGNORE INTO product (owner_id, id, name, unit_label, servings_per_unit, price, active)
-VALUES (__SEED_OWNER__, ('seed_' || hex(__SEED_OWNER__) || '_') || 'prod_fiber', 'ROOVE Fiber', 'sachet', 1, 12500, 1);
+INSERT INTO product (owner_id, id, name, unit_label, servings_per_unit, price, active)
+VALUES (__SEED_OWNER__, ('seed_' || hex(__SEED_OWNER__) || '_') || 'prod_fiber', 'Produk kedua', 'sachet', 1, 12500, 1)
+ON CONFLICT (owner_id, id) DO UPDATE SET
+	name = excluded.name, unit_label = excluded.unit_label, servings_per_unit = excluded.servings_per_unit,
+	price = excluded.price, active = excluded.active;
 
 -- Customers
 WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 112)
@@ -70,9 +73,9 @@ p AS (
 		CASE WHEN i % 4 = 0 THEN (
 			SELECT id FROM product
 			WHERE owner_id = __SEED_OWNER__
-			AND (id = ('seed_' || hex(__SEED_OWNER__) || '_') || 'prod_fiber' OR lower(name) = 'roove fiber')
+			AND (id = ('seed_' || hex(__SEED_OWNER__) || '_') || 'prod_fiber' OR lower(name) = 'produk kedua')
 			ORDER BY (id = ('seed_' || hex(__SEED_OWNER__) || '_') || 'prod_fiber') DESC LIMIT 1
-		) ELSE 'prod_roove:' || __SEED_OWNER__ END AS prod,
+		) ELSE 'default:' || __SEED_OWNER__ END AS prod,
 		CASE WHEN i % 4 = 0 THEN 12500 ELSE 10100 END AS price,
 		CASE
 			WHEN i <= 13 THEN -i
@@ -123,12 +126,12 @@ FROM k JOIN customer_order o ON o.owner_id = __SEED_OWNER__ AND o.id = ('seed_' 
 WITH RECURSIVE n(i) AS (SELECT 107 UNION ALL SELECT i + 1 FROM n WHERE i < 112),
 t AS (SELECT date('now', '+7 hours') AS today)
 INSERT INTO customer_order (owner_id, id, customer_id, product_id, order_date, qty, dose_per_day, days_supply, total_paid, created_at)
-SELECT __SEED_OWNER__, ('seed_' || hex(__SEED_OWNER__) || '_') || 'o' || printf('%03d', i) || '_0', ('seed_' || hex(__SEED_OWNER__) || '_') || 'c' || printf('%03d', i), 'prod_roove:' || __SEED_OWNER__,
+SELECT __SEED_OWNER__, ('seed_' || hex(__SEED_OWNER__) || '_') || 'o' || printf('%03d', i) || '_0', ('seed_' || hex(__SEED_OWNER__) || '_') || 'c' || printf('%03d', i), 'default:' || __SEED_OWNER__,
 	date(t.today, '-' || (90 + i - 107) || ' days'), 30, 1, 30, 303000,
 	(cast(unixepoch(date(t.today, '-' || (90 + i - 107) || ' days'), '+3 hours') AS integer) * 1000)
 FROM n, t
 UNION ALL
-SELECT __SEED_OWNER__, ('seed_' || hex(__SEED_OWNER__) || '_') || 'o' || printf('%03d', i) || '_1', ('seed_' || hex(__SEED_OWNER__) || '_') || 'c' || printf('%03d', i), 'prod_roove:' || __SEED_OWNER__,
+SELECT __SEED_OWNER__, ('seed_' || hex(__SEED_OWNER__) || '_') || 'o' || printf('%03d', i) || '_1', ('seed_' || hex(__SEED_OWNER__) || '_') || 'c' || printf('%03d', i), 'default:' || __SEED_OWNER__,
 	date(t.today, '-' || (120 + i - 107) || ' days'), 30, 1, 30, 303000,
 	(cast(unixepoch(date(t.today, '-' || (120 + i - 107) || ' days'), '+3 hours') AS integer) * 1000)
 FROM n, t;

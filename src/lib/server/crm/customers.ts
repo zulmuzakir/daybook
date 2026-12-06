@@ -376,7 +376,7 @@ export const customerDetailQueries = (crm: CrmScope, id: string) => {
 					createdAt: activity.createdAt,
 					actorName: user.name,
 					attempt: followUp.attempt,
-					// "Order dicatat" rows say what was ordered: "20 sachet ROOVE · Rp 202.000".
+					// "Order dicatat" rows say what was ordered: "20 sachet Produk utama · Rp 202.000".
 					orderQty: customerOrder.qty,
 					orderUnit: product.unitLabel,
 					orderProduct: product.name,

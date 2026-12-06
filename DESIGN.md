@@ -1,6 +1,6 @@
 ---
-name: Maido Book
-description: CS follow-up CRM for a consumable product, in the ROOVE palette. A faintly purple-grey ground, a light shell with a hairline edge, Inter with tabular figures, 1px ruled hairlines, flat pages, ROOVE purple for actions and selection, WhatsApp green for sending, and a grey / amber / vermilion scale where grey means fine and vermilion means overdue.
+name: Daybook
+description: CS follow-up CRM for a consumable product, in a brand-purple palette. A faintly purple-grey ground, a light shell with a hairline edge, Inter with tabular figures, 1px ruled hairlines, flat pages, brand purple for actions and selection, WhatsApp green for sending, and a grey / amber / vermilion scale where grey means fine and vermilion means overdue.
 colors:
   background: '#f5f3f6'
   foreground: '#26212d'
@@ -319,15 +319,15 @@ components:
     height: 48px
 ---
 
-# Design System: Maido Book
+# Design System: Daybook
 
 ## Overview
 
 **Creative North Star: "The Supply Card"**
 
-Maido Book is the working surface of a small Indonesian customer-service team that sells a consumable product and works a daily WhatsApp follow-up queue. Every order predicts when the customer will run out, and the interface keeps that prediction in view. On the follow-up card it is the Supply Card: a large 34px "days left" figure over a banded track with a today tick, dates and a legend. On every queue row it is a stock bar whose length is the days left. The customer detail page draws supply history as a line chart (`SupplyChart`).
+Daybook is the working surface of a small Indonesian customer-service team that sells a consumable product and works a daily WhatsApp follow-up queue. Every order predicts when the customer will run out, and the interface keeps that prediction in view. On the follow-up card it is the Supply Card: a large 34px "days left" figure over a banded track with a today tick, dates and a legend. On every queue row it is a stock bar whose length is the days left. The customer detail page draws supply history as a line chart (`SupplyChart`).
 
-The palette is **ROOVE**: brand purple `#592C82` from home.roove.co.id on a faintly purple-grey paper ground. The shell is light (a `card` surface with a hairline edge), not a dark rail. Four colour rules hold everywhere:
+The palette is brand purple `#592C82` on a faintly purple-grey paper ground. The shell is light (a `card` surface with a hairline edge), not a dark rail. Four colour rules hold everywhere:
 
 - **Green is only for WhatsApp.** Sending a message is green; nothing else is.
 - **The purple tint is only for selected or active items.** The active nav item, the selected row, a checked chip or outcome.
@@ -336,7 +336,7 @@ The palette is **ROOVE**: brand purple `#592C82` from home.roove.co.id on a fain
 
 Type is Inter with tabular figures on every count, date and phone number. Page content is flat; depth is kept for layers that float and for bars pinned to the bottom of the screen.
 
-The values come from the ROOVE design canvas, with boards at desktop 1440, tablet 834 and phone 390 in light and dark. The earlier plum "Quiet xenops" design is retired.
+The values come from the design canvas, with boards at desktop 1440, tablet 834 and phone 390 in light and dark. The earlier plum "Quiet xenops" design is retired.
 
 **Rules and measurements.** The colour meanings, the named rules, the 44px touch floor and the 16px inputs are rules. The pixel sizes in Typography, Layout, Shapes and Components are a record of the screens as built from the canvas, not a spec. Match them when you change an existing screen. On a new screen, reuse the nearest size already in use instead of copying an exact half-pixel or adding a new one.
 
@@ -356,7 +356,7 @@ Values are hex and come from the `:root` block of `src/routes/layout.css`; the `
 
 ### Primary
 
-- **ROOVE Purple** (`primary`): The action colour. Default button fill, the active phone filter chip, the 2px underline of active tabs, the "+" tile and the count badges (as `sidebar-primary`), the supply chart line, text selection (22% mix), `accent-color` and `caret-color`. Hover mixes the fill 18% toward `foreground`. Dark: `#6e3e9a`.
+- **Purple** (`primary`): The action colour. Default button fill, the active phone filter chip, the 2px underline of active tabs, the "+" tile and the count badges (as `sidebar-primary`), the supply chart line, text selection (22% mix), `accent-color` and `caret-color`. Hover mixes the fill 18% toward `foreground`. Dark: `#6e3e9a`.
 - **Purple Text** (`primary-text`): Every text use of the brand colour: back links, "Ubah" and other inline actions, the active bottom tab, the selected row's 3px left bar, counts on the active tab. It lightens to `#bb93e1` in dark mode, which `primary` cannot do and stay a fill. Do not use `text-primary`.
 
 ### Purple tints (selected and active only)
@@ -596,7 +596,7 @@ New customer, edit customer and new order share one pattern. Build new form page
 
 ### Login and Lainnya
 
-- **Login** (`/login`): a ROOVE purple gradient hero (170°, `#592C82` → `#3F1F5E`; `#6E3E9A` → `#3F1F5E` in dark) with white text. From `xl` the hero fills the left and a 560px `card` column holds the sign-in panel; below it the sign-in card (12px corner, login-panel shadow) sits over the hero. A segmented language switch (42px track, 10px corner) and an `alert` error box.
+- **Login** (`/login`): a purple gradient hero (170°, `#592C82` → `#3F1F5E`; `#6E3E9A` → `#3F1F5E` in dark) with white text. From `xl` the hero fills the left and a 560px `card` column holds the sign-in panel; below it the sign-in card (12px corner, login-panel shadow) sits over the hero. A segmented language switch (42px track, 10px corner) and an `alert` error box.
 - **Lainnya** (`/more`): the account (44px avatar, 17px name) and grouped list bands on `card`, separated by 8px `background` gaps with hairlines, preference rows with icons, and an outlined sign-out. From `md` the list sits in a bordered panel up to 36rem.
 
 ## Motion

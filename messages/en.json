@@ -1,6 +1,6 @@
 {
 	"$schema": "https://inlang.com/schema/inlang-message-format",
-	"app_name": "Maido Book",
+	"app_name": "Daybook",
 	"login_subtitle": "Use your Google account to continue.",
 	"login_google": "Sign in with Google",
 	"login_rate_limited": "Too many sign-in attempts. Try again in a minute.",

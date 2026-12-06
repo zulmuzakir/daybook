@@ -9,10 +9,10 @@
 
 	let { children }: LayoutProps = $props();
 
-	// ROOVE icons are drawn at 1.7 (buttons raise it to 1.9 in button.svelte).
+	// Icons are drawn at 1.7 (buttons raise it to 1.9 in button.svelte).
 	setLucideProps({ strokeWidth: 1.7 });
 
-	// ROOVE toasts: an ink pill for normal and success, light red for errors. Each type carries its
+	// Toasts: an ink pill for normal and success, light red for errors. Each type carries its
 	// own colours so that no class competes with another on the same element.
 	const pill =
 		'!h-12 !w-max !max-w-[min(520px,calc(100vw-32px))] !items-center !gap-3.5 !pl-4 !pr-2 !py-0 !rounded-[10px] !border-transparent !bg-foreground !text-[14px] !leading-[18px] !text-background !shadow-[0_12px_32px_color-mix(in_oklch,var(--shadow-tint)_30%,transparent)]';

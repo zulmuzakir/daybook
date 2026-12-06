@@ -1,5 +1,5 @@
 {
-	"name": "maido-book",
+	"name": "daybook",
 	"version": "0.0.1",
 	"private": true,
 	"license": "MIT",
@@ -19,8 +19,8 @@
 		"format": "prettier --write .",
 		"gen": "wrangler types",
 		"db:generate": "drizzle-kit generate",
-		"db:migrate:local": "wrangler d1 migrations apply maido-book-db --local",
-		"db:migrate:remote": "wrangler d1 migrations apply maido-book-db --remote",
+		"db:migrate:local": "wrangler d1 migrations apply daybook-db --local",
+		"db:migrate:remote": "wrangler d1 migrations apply daybook-db --remote",
 		"db:seed:local": "node scripts/seed/local.ts",
 		"deploy": "pnpm build && wrangler deploy",
 		"template:build": "node scripts/import-template/build.ts",

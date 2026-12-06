@@ -10,7 +10,7 @@ function seed(args: string[]) {
 	if (args.length !== 1 || !email)
 		throw new Error('Usage: pnpm db:seed:local <existing-google-email>');
 
-	const wrangler = ['exec', 'wrangler', 'd1', 'execute', 'maido-book-db', '--local'];
+	const wrangler = ['exec', 'wrangler', 'd1', 'execute', 'daybook-db', '--local'];
 	const persistTo = process.env.D1_LOCAL_PERSIST_TO;
 	if (persistTo) wrangler.push('--persist-to', persistTo);
 	const lookup = spawnSync(
@@ -50,7 +50,7 @@ function seed(args: string[]) {
 	}
 
 	const sql = readFileSync(new URL('./local.sql', import.meta.url), 'utf8');
-	const directory = mkdtempSync(join(tmpdir(), 'maido-crm-seed-'));
+	const directory = mkdtempSync(join(tmpdir(), 'daybook-crm-seed-'));
 	try {
 		const file = join(directory, 'seed.sql');
 		writeFileSync(

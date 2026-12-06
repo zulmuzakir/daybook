@@ -1,13 +1,11 @@
-// Builds static/templates/maido-book-import.xlsx, the template linked from /import.
+// Builds static/templates/daybook-import.xlsx, the template linked from /import.
 // Run with `pnpm template:build` after changing the import headers, LAST_ACTIONS or limits.
 import { fileURLToPath } from 'node:url';
 import ExcelJS from 'exceljs';
 import { LAST_ACTIONS } from '../../src/lib/domain/follow-up.ts';
 import { IMPORT_LIMITS, TEMPLATE_HEADERS } from '../../src/lib/domain/import-sheet.ts';
 
-const OUT = fileURLToPath(
-	new URL('../../static/templates/maido-book-import.xlsx', import.meta.url)
-);
+const OUT = fileURLToPath(new URL('../../static/templates/daybook-import.xlsx', import.meta.url));
 /** Rows 2..ROWS+1 get formats and validation; matches MAX_ROWS on the import page. */
 const ROWS = 2000;
 const FIXED_DATE = new Date(Date.UTC(2026, 0, 1));
@@ -34,8 +32,8 @@ const HEADER_FILL: ExcelJS.Fill = {
 };
 
 const wb = new ExcelJS.Workbook();
-wb.creator = 'Maido Book';
-wb.lastModifiedBy = 'Maido Book';
+wb.creator = 'Daybook';
+wb.lastModifiedBy = 'Daybook';
 wb.created = FIXED_DATE;
 wb.modified = FIXED_DATE;
 
@@ -107,7 +105,7 @@ guide.getColumn(1).width = 26;
 for (const c of COLS.slice(1)) guide.getColumn(COLS.indexOf(c) + 1).width = WIDTHS[c];
 
 const lines: [string, 'title' | 'heading' | 'text'][] = [
-	['Petunjuk impor customer Maido Book', 'title'],
+	['Petunjuk impor customer Daybook', 'title'],
 	[
 		'Isi data di sheet "Customer", satu customer per baris, lalu unggah file di halaman Impor.',
 		'text'
@@ -169,7 +167,7 @@ const examples: Record<Col, string | number | Date | null>[] = [
 	{
 		name: 'Contoh Ayu',
 		phone: '081234567890',
-		productName: 'ROOVE',
+		productName: 'Produk utama',
 		qty: 30,
 		dosePerDay: 1,
 		lastOrderDate: new Date(Date.UTC(2026, 9, 30)),

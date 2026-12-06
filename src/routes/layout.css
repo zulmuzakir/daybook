@@ -10,8 +10,8 @@
 @plugin '@tailwindcss/forms';
 @plugin '@tailwindcss/typography';
 
-/* ROOVE palette: brand purple #592C82 from home.roove.co.id. Green is only for WhatsApp, the
-   purple tint only for selected/active, grey means fine and vermilion means overdue. */
+/* Palette: brand purple #592C82. Green is only for WhatsApp, the purple tint only for
+   selected/active, grey means fine and vermilion means overdue. */
 :root {
 	--background: #f5f3f6;
 	--foreground: #26212d;

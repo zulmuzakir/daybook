@@ -29,9 +29,9 @@ describe('toTemplates', () => {
 
 describe('toMessageContext', () => {
 	it('uses the first product as the default, or an empty name', () => {
-		expect(toMessageContext([{ kind: 'lead', body: 'x' }], [{ name: 'ROOVE' }])).toEqual({
+		expect(toMessageContext([{ kind: 'lead', body: 'x' }], [{ name: 'Produk utama' }])).toEqual({
 			templates: { lead: 'x' },
-			defaultProduct: 'ROOVE'
+			defaultProduct: 'Produk utama'
 		});
 		expect(toMessageContext([], []).defaultProduct).toBe('');
 	});
@@ -56,7 +56,7 @@ describe('toCustomerDetail', () => {
 		daysSupply: 10,
 		totalPaid: null,
 		note: null,
-		productName: 'ROOVE',
+		productName: 'Produk utama',
 		unitLabel: 'sachet'
 	});
 
