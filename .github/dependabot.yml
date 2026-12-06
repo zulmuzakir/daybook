@@ -6,13 +6,17 @@ updates:
     schedule:
       interval: weekly
     groups:
-      dependencies:
+      # Minor and patch bumps ship together; majors arrive one per pull request so a breaking
+      # upgrade (e.g. typescript 7, adapter-cloudflare 9) can be reviewed on its own.
+      minor-and-patch:
         patterns: ['*']
+        update-types: [minor, patch]
 
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
     groups:
-      actions:
+      minor-and-patch:
         patterns: ['*']
+        update-types: [minor, patch]
