@@ -20,8 +20,11 @@
 	import { getLocale, locales, setLocale } from '#lib/paraglide/runtime.js';
 	import { segment } from '#lib/styles.ts';
 	import { cn } from '#lib/utils.js';
+	import DeleteAccountDialog from './delete-dialog.svelte';
 
 	const user = $derived((page.data as { user: { name: string; email: string } }).user);
+
+	let deleteOpen = $state(false);
 
 	const row = 'flex items-center gap-3.5 border-b border-row-rule px-4';
 	const trackClass = 'flex rounded-[8px] bg-secondary p-[3px]';
@@ -96,6 +99,22 @@
 				{/each}
 			</ToggleGroup.Root>
 		</div>
+
+		{@render band()}
+		<div class="px-4 py-4">
+			<Button href={resolve('/(app)/more/export')} variant="outline" class="w-full text-[15px]">
+				{m.data_export()}
+			</Button>
+			<p class="pt-2 text-[13px] leading-[18px] text-muted-foreground">{m.data_export_hint()}</p>
+			<Button
+				variant="destructive-outline"
+				class="mt-4 w-full text-[15px]"
+				onclick={() => (deleteOpen = true)}
+			>
+				{m.account_delete()}
+			</Button>
+		</div>
+		<DeleteAccountDialog bind:open={deleteOpen} />
 
 		{@render band()}
 		<form method="post" action={resolve('/logout')} class="p-4">

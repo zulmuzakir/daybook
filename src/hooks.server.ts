@@ -1,7 +1,7 @@
 import { getTextDirection } from '#lib/paraglide/runtime.js';
 import { paraglideMiddleware } from '#lib/paraglide/server.js';
-import { type Handle, sequence } from '@sveltejs/kit/hooks';
-import { building } from '$app/env';
+import { type Handle, type HandleServerError, sequence } from '@sveltejs/kit/hooks';
+import { building, dev } from '$app/env';
 import { env } from 'cloudflare:workers';
 import { createAuth } from '#lib/server/auth.ts';
 import { AUTH_BASE_PATH, limitOAuthStart } from '#lib/server/oauth-limit.ts';
@@ -28,15 +28,37 @@ const handleParaglide: Handle = ({ event, resolve }) =>
 
 /** Adds a header, copying the response first when its headers are immutable. */
 function withHeader(response: Response, name: string, value: string): Response {
+	return withHeaders(response, { [name]: value });
+}
+
+/** Adds several headers, copying the response only once when its headers are immutable. */
+function withHeaders(response: Response, headers: Record<string, string>): Response {
 	try {
-		response.headers.set(name, value);
+		apply(headers, response.headers);
 		return response;
 	} catch {
 		const copy = new Response(response.body, response);
-		copy.headers.set(name, value);
+		apply(headers, copy.headers);
 		return copy;
 	}
 }
+
+function apply(headers: Record<string, string>, target: Headers): void {
+	for (const [name, value] of Object.entries(headers)) target.set(name, value);
+}
+
+/**
+ * Applied to every response, including the redirect to `/login`. CSP is not set here: SvelteKit adds
+ * it per page (see `csp` in vite.config.ts), because it must carry a nonce or hash.
+ * HSTS is skipped in dev so `http://localhost` is never pinned to https by the browser.
+ */
+const SECURITY_HEADERS: Record<string, string> = {
+	'X-Content-Type-Options': 'nosniff',
+	'Referrer-Policy': 'strict-origin-when-cross-origin',
+	'X-Frame-Options': 'DENY',
+	'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+	...(dev ? {} : { 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains' })
+};
 
 const handleAuth: Handle = async ({ event, resolve }) => {
 	const started = performance.now();
@@ -48,7 +70,10 @@ const handleAuth: Handle = async ({ event, resolve }) => {
 			{ name: 'db', ms: stats.ms, desc: `${stats.trips} trips` },
 			{ name: 'total', ms: performance.now() - started }
 		);
-		return withHeader(response, 'Server-Timing', serverTiming(spans));
+		return withHeaders(
+			withHeader(response, 'Server-Timing', serverTiming(spans)),
+			SECURITY_HEADERS
+		);
 	};
 
 	const limited = await limitOAuthStart(event, env.OAUTH_START_LIMITER);
@@ -77,7 +102,9 @@ const handleAuth: Handle = async ({ event, resolve }) => {
 	}
 
 	const isPublic =
-		event.url.pathname.startsWith(`${AUTH_BASE_PATH}/`) || event.route.id === '/login';
+		event.url.pathname.startsWith(`${AUTH_BASE_PATH}/`) ||
+		event.route.id === '/login' ||
+		event.route.id === '/health';
 	if (!session && !isPublic) {
 		// A valid Google session whose email left the allowlist gets told why instead of a silent bounce.
 		const location = found ? '/login?error=not_allowed' : '/login';
@@ -94,3 +121,32 @@ const handleAuth: Handle = async ({ event, resolve }) => {
 };
 
 export const handle: Handle = sequence(handleParaglide, handleAuth);
+
+/**
+ * One structured line per failure, so Workers Logs can be queried by route and user. Errors thrown
+ * with `error(4xx)` are expected control flow and are skipped; only 5xx and unknown errors are logged.
+ * Never throws: a failing logger must not turn a page error into a crash.
+ */
+export const handleError: HandleServerError = ({ error, kind, event }) => {
+	try {
+		const status = kind === 'unknown' ? 500 : (error as { status?: number } | undefined)?.status;
+		if (status !== undefined && status < 500) return;
+
+		const failure = error as { name?: string; message?: string; stack?: string } | undefined;
+		console.error(
+			JSON.stringify({
+				event: 'request_error',
+				kind,
+				status: status ?? 500,
+				method: event.request.method,
+				route: event.route.id,
+				userId: event.locals.user?.id ?? null,
+				name: failure?.name ?? kind,
+				message: failure?.message ?? String(error),
+				stack: failure?.stack
+			})
+		);
+	} catch {
+		// Logging must never mask the original error.
+	}
+};

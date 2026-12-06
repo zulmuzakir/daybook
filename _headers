@@ -1,0 +1,10 @@
+# Static asset headers only. Worker-rendered HTML (pages, redirects) never passes through this file,
+# so CSP and HSTS are set in src/hooks.server.ts and vite.config.ts instead.
+# The adapter appends its own /_app/* and /_app/immutable/* rules after these.
+
+/*
+	X-Content-Type-Options: nosniff
+	Referrer-Policy: strict-origin-when-cross-origin
+
+/templates/*
+	Cache-Control: public, max-age=3600

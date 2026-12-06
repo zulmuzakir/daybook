@@ -131,6 +131,14 @@ The worker is `daybook`. `wrangler.jsonc` binds `DB` to the D1 database `daybook
    pnpm deploy
    ```
 
+### Operating the deployment
+
+- **Logs.** `wrangler.jsonc` enables Workers Logs: every request and log line, plus 10% of traces. Open the worker in the Cloudflare dashboard → **Logs** to query them. Every 5xx and unknown failure is logged as a single JSON line (`event: "request_error"`) with `kind`, `status`, route and `userId`; `error(4xx)` is treated as normal control flow and not logged.
+- **Health check.** `GET /health` returns `{"ok":true}` after a `select 1` against D1, or `503` when the database is unreachable. It is public (no session) so an uptime monitor can poll it.
+- **Headers.** Security headers (HSTS, `nosniff`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy`) are set in `src/hooks.server.ts` for every response, including the redirect to `/login`. CSP is emitted per page by SvelteKit from the `csp` option in `vite.config.ts`. `_headers` covers static assets only: on Workers, it never sees Worker-rendered HTML.
+- **Your data.** `/more` has **Export my data** (a JSON download of every row owned by the account) and **Delete account and data** (requires typing `DELETE`; removes the CRM rows and the account in one batch). Take an export before deleting — there is no undo.
+- **Backups.** D1 [Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) is the recovery path: 7 days of history on the Workers Free plan, 30 days on Paid.
+
 ### Automated deploys
 
 `.github/workflows/ci.yml` runs `pnpm check`, `pnpm lint`, `pnpm test` and `pnpm build` on every pull request. On a push to `main` it additionally applies the pending D1 migrations and deploys the worker.
