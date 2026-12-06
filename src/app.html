@@ -6,6 +6,49 @@
 		<meta name="theme-color" content="#F5F3F6" media="(prefers-color-scheme: light)" />
 		<meta name="theme-color" content="#130F16" media="(prefers-color-scheme: dark)" />
 		<meta name="text-scale" content="scale" />
+		<!-- Initial theme, before first paint, so there is no flash. mode-watcher's own <ModeWatcher>
+		     has injection disabled: it renders through {@html}, which SvelteKit cannot hash for the
+		     CSP, and a nonce is only available here as %sveltekit.nonce%. Keep this in sync with
+		     mode-watcher's setInitialMode when that package is upgraded. -->
+		<script nonce="%sveltekit.nonce%">
+			(function setInitialMode({
+				defaultMode = 'system',
+				darkClassNames = ['dark'],
+				lightClassNames = [],
+				defaultTheme = '',
+				modeStorageKey = 'mode-watcher-mode',
+				themeStorageKey = 'mode-watcher-theme',
+				themeColors
+			}) {
+				const rootEl = document.documentElement;
+				const mode = localStorage.getItem(modeStorageKey) ?? defaultMode;
+				const theme = localStorage.getItem(themeStorageKey) ?? defaultTheme;
+				const light =
+					mode === 'light' ||
+					(mode === 'system' && window.matchMedia('(prefers-color-scheme: light)').matches);
+				if (light) {
+					if (darkClassNames.length) rootEl.classList.remove(...darkClassNames.filter(Boolean));
+					if (lightClassNames.length) rootEl.classList.add(...lightClassNames.filter(Boolean));
+				} else {
+					if (lightClassNames.length) rootEl.classList.remove(...lightClassNames.filter(Boolean));
+					if (darkClassNames.length) rootEl.classList.add(...darkClassNames.filter(Boolean));
+				}
+				rootEl.style.colorScheme = light ? 'light' : 'dark';
+				if (themeColors) {
+					const themeMetaEl = document.querySelector('meta[name="theme-color"]');
+					if (themeMetaEl)
+						themeMetaEl.setAttribute(
+							'content',
+							mode === 'light' ? themeColors.light : themeColors.dark
+						);
+				}
+				if (theme) {
+					rootEl.setAttribute('data-theme', theme);
+					localStorage.setItem(themeStorageKey, theme);
+				}
+				localStorage.setItem(modeStorageKey, mode);
+			})({ defaultMode: 'system', darkClassNames: ['dark'], lightClassNames: [] });
+		</script>
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="tap" data-sveltekit-preload-code="hover">

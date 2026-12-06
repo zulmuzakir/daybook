@@ -25,6 +25,13 @@
 			"simple": { "limit": 10, "period": 60 }
 		}
 	],
+	// Workers Logs: keep every invocation and log line (low traffic, and a missed error is worse than
+	// the volume). Traces are sampled instead, because they are far heavier per request.
+	"observability": {
+		"enabled": true,
+		"logs": { "enabled": true, "invocation_logs": true, "head_sampling_rate": 1 },
+		"traces": { "enabled": true, "head_sampling_rate": 0.1 }
+	},
 	"workers_dev": true,
 	"preview_urls": true
 }

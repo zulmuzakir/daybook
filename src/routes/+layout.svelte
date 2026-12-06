@@ -37,8 +37,10 @@
 	<title>{m.app_name()}</title>
 </svelte:head>
 
-<!-- Synchronous, so a theme switch can be snapshotted by a View Transition (see applyTheme). -->
-<ModeWatcher synchronousModeChanges />
+<!-- Synchronous, so a theme switch can be snapshotted by a View Transition (see applyTheme).
+	     The script it injects cannot be hashed by SvelteKit and a nonce is only exposed to app.html,
+	     so the injection is disabled here and done manually in app.html. -->
+<ModeWatcher synchronousModeChanges disableHeadScriptInjection />
 <!-- Bottom centre of the content area: shifted by half the rail/sidebar from md up, and
      above the 72px bottom nav on phones. -->
 <Toaster

@@ -24,8 +24,13 @@ export const createAuth = (db: Db) =>
 		database: drizzleAdapter(db, { provider: 'sqlite' }),
 		// createAuth runs per request; skip the per-instance schema introspection (migrations own the schema)
 		advanced: { database: { validateSchema: false } },
-		// Protected requests must check the live session in D1.
-		session: { cookieCache: { enabled: false } },
+		// Protected requests must check the live session in D1: the cookie cache is deliberately off, so
+		// the allowlist is re-evaluated against `user.email` on every request.
+		session: {
+			expiresIn: 60 * 60 * 24 * 7,
+			updateAge: 60 * 60 * 24,
+			cookieCache: { enabled: false }
+		},
 		account: { accountLinking: { disableImplicitLinking: true } },
 		user: {
 			validateUserInfo: ({ user, source }) => {

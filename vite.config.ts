@@ -14,6 +14,24 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
+			// SvelteKit adds the header per page with a nonce (dynamic) or hash (prerendered), so this
+			// cannot live in _headers: that file only covers static assets, not Worker-rendered HTML.
+			csp: {
+				mode: 'auto',
+				directives: {
+					'script-src': ['self'],
+					// Tailwind and mode-watcher emit inline styles.
+					'style-src': ['self', 'unsafe-inline'],
+					// Google avatars are served from lh3.googleusercontent.com.
+					'img-src': ['self', 'data:', 'https:'],
+					'font-src': ['self'],
+					'connect-src': ['self'],
+					'frame-ancestors': ['none'],
+					'object-src': ['none'],
+					'base-uri': ['self'],
+					'form-action': ['self']
+				}
+			},
 			adapter: adapter()
 		}),
 		paraglideVitePlugin({
