@@ -93,13 +93,27 @@ Run `pnpm check`, `pnpm lint` and `pnpm test` before committing.
 
 The worker is `daybook`. `wrangler.jsonc` binds `DB` to the D1 database `daybook-db` and applies migrations from `drizzle/`.
 
-1. Apply the migrations to the remote database:
+1. Sign in to Cloudflare:
+
+   ```sh
+   pnpm exec wrangler login
+   ```
+
+2. Create the database and copy the printed `database_id` into `d1_databases` in `wrangler.jsonc`:
+
+   ```sh
+   pnpm exec wrangler d1 create daybook-db
+   ```
+
+   The deploy fails without it. The id is not a secret; commit it. Keep the database name `daybook-db` so the scripts and the deploy workflow keep working.
+
+3. Apply the migrations to the remote database:
 
    ```sh
    pnpm db:migrate:remote
    ```
 
-2. Set each secret on the worker:
+4. Set each secret on the worker:
 
    ```sh
    pnpm exec wrangler secret put ORIGIN
@@ -109,13 +123,30 @@ The worker is `daybook`. `wrangler.jsonc` binds `DB` to the D1 database `daybook
    pnpm exec wrangler secret put ALLOWED_EMAILS
    ```
 
-   `ORIGIN` is the production URL. The production Google OAuth client must list `<production ORIGIN>/api/auth/callback/google` as a redirect URI.
+   `ORIGIN` is the production URL. Generate `BETTER_AUTH_SECRET` with `openssl rand -base64 32`. The production Google OAuth client must list `<production ORIGIN>/api/auth/callback/google` as a redirect URI.
 
-3. Build and deploy:
+5. Build and deploy:
 
    ```sh
    pnpm deploy
    ```
+
+### Automated deploys
+
+`.github/workflows/ci.yml` runs `pnpm check`, `pnpm lint`, `pnpm test` and `pnpm build` on every pull request. On a push to `main` it additionally applies the pending D1 migrations and deploys the worker.
+
+To enable deploys on your own repository, add two Actions secrets (Settings → Secrets and variables → Actions):
+
+| Secret                  | Value                                                                        |
+| ----------------------- | ---------------------------------------------------------------------------- |
+| `CLOUDFLARE_API_TOKEN`  | An API token with the **Workers Scripts: Edit** and **D1: Edit** permissions |
+| `CLOUDFLARE_ACCOUNT_ID` | Your Cloudflare account id, shown on the dashboard's Workers overview page   |
+
+Without `CLOUDFLARE_API_TOKEN` the deploy job skips and only the checks run, which is what happens on forks. The checks need no Cloudflare access, but `pnpm build` validates the five environment variables, so the workflow supplies throwaway placeholder values. They are never inlined into the bundle: the worker reads its real configuration at runtime.
+
+### Fork and self-host
+
+Use this repository as a template rather than deploying a fork of someone else's instance. Every deployment needs its own D1 database, its own Google OAuth client, and its own secrets. Never commit `.env` or `.dev.vars`; `.svelte-kit/` inlines environment values at dev time and is gitignored.
 
 ## Project structure
 
