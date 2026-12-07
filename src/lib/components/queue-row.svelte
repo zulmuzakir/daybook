@@ -98,24 +98,25 @@
 					morph === 'hidden' && 'invisible'
 				)}
 				style:view-transition-name={morph === 'shared' ? 'queue-name' : undefined}
-				>{item.customer.name}</span
 			>
+				{item.customer.name}
+			</span>
 			<span class="block truncate text-[12.5px] leading-4 text-muted-foreground num md:text-ui">
 				{#if orderLine}
 					{orderLine}<span class="xl:hidden">
-						&nbsp;· <span class="md:hidden">{qty}</span><span class="max-md:hidden"
-							>{waiting ? qty : dose}</span
-						></span
-					>
+						&nbsp;· <span class="md:hidden">{qty}</span><span class="max-md:hidden">
+							{waiting ? qty : dose}
+						</span>
+					</span>
 				{:else}
 					{m.queue_no_order()}
 				{/if}
 			</span>
 			<span class="block md:hidden">{@render status()}</span>
 		</span>
-		<span class="hidden truncate text-ui text-muted-foreground num xl:block"
-			>{waiting ? qty : dose}</span
-		>
+		<span class="hidden truncate text-ui text-muted-foreground num xl:block">
+			{waiting ? qty : dose}
+		</span>
 		<span class="hidden min-w-0 md:block">{@render status()}</span>
 	</button>
 

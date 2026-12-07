@@ -37,8 +37,9 @@
 			<Dialog.Header class="gap-2">
 				{#if icon}<div class="mb-1.5">{@render icon()}</div>{/if}
 				<Dialog.Title class={TITLE}>{title}</Dialog.Title>
-				{#if description}<Dialog.Description class={DESCRIPTION}>{description}</Dialog.Description
-					>{/if}
+				{#if description}<Dialog.Description class={DESCRIPTION}>
+						{description}
+					</Dialog.Description>{/if}
 			</Dialog.Header>
 			{@render children()}
 			{#if footer}<Dialog.Footer>{@render footer()}</Dialog.Footer>{/if}
@@ -55,8 +56,9 @@
 			>
 				{#if icon}<div class="mb-1">{@render icon()}</div>{/if}
 				<Drawer.Title class={TITLE}>{title}</Drawer.Title>
-				{#if description}<Drawer.Description class={DESCRIPTION}>{description}</Drawer.Description
-					>{/if}
+				{#if description}<Drawer.Description class={DESCRIPTION}>
+						{description}
+					</Drawer.Description>{/if}
 			</Drawer.Header>
 			<div class={cn('max-h-[70vh] overflow-y-auto px-6 pb-2', confirm && 'pt-2 pb-0')}>
 				{@render children()}

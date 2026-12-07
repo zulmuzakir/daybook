@@ -20,9 +20,9 @@
 			name={user.name}
 			class="size-[34px] bg-sidebar-accent text-sm font-bold text-primary-text xl:size-[30px] xl:text-[13px]"
 		/>
-		<span class="min-w-0 flex-1 truncate text-sm font-medium text-sidebar-foreground max-xl:hidden"
-			>{firstName(user.name)}</span
-		>
+		<span class="min-w-0 flex-1 truncate text-sm font-medium text-sidebar-foreground max-xl:hidden">
+			{firstName(user.name)}
+		</span>
 		<Ellipsis class="size-4 shrink-0 text-sidebar-muted/60 max-xl:hidden" aria-hidden="true" />
 	</DropdownMenu.Trigger>
 	<DropdownMenu.Content side="right" align="end" class="w-56 rounded-xl">

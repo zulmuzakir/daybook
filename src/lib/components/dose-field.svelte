@@ -57,9 +57,9 @@
 			aria-invalid={error ? 'true' : undefined}
 			class="h-full w-full min-w-0 [appearance:textfield] border-0 bg-transparent p-0 text-[15px] font-bold num shadow-none outline-none [&::-webkit-inner-spin-button]:appearance-none"
 		/>
-		<span class="shrink-0 text-xs text-muted-foreground" aria-hidden="true"
-			>{m.dose_per_day_suffix()}</span
-		>
+		<span class="shrink-0 text-xs text-muted-foreground" aria-hidden="true">
+			{m.dose_per_day_suffix()}
+		</span>
 	</label>
 {/snippet}
 

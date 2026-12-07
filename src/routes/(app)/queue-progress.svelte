@@ -21,7 +21,8 @@
 			style:width="{progress * 100}%"
 		></div>
 	</div>
-	<span aria-hidden="true"
-		><b class="font-semibold text-foreground">{sent}</b> {m.queue_progress_of({ total })}</span
-	>
+	<span aria-hidden="true">
+		<b class="font-semibold text-foreground">{sent}</b>
+		{m.queue_progress_of({ total })}
+	</span>
 </div>

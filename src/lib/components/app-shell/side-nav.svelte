@@ -36,8 +36,10 @@
 			class={cn(
 				'text-[11.5px] leading-[14px] tracking-[0.01em] xl:flex-1 xl:text-sm xl:leading-[18px] xl:tracking-normal',
 				active ? 'font-bold xl:font-semibold' : 'font-medium'
-			)}>{item.label()}</span
+			)}
 		>
+			{item.label()}
+		</span>
 		{#if item.href === '/' && queueCount > 0}
 			<!-- Keyed on the number: the badge pops when the queue count changes. -->
 			{#key badgeCount(queueCount)}
@@ -62,12 +64,15 @@
 	>
 		<span
 			class="grid size-9 shrink-0 place-items-center rounded-[9px] bg-sidebar-primary text-[17px] font-extrabold text-sidebar-primary-foreground xl:size-[30px] xl:rounded-[7px] xl:text-[15px]"
-			aria-hidden="true">{m.app_name().slice(0, 1)}</span
+			aria-hidden="true"
 		>
+			{m.app_name().slice(0, 1)}
+		</span>
 		<span
 			class="text-base leading-5 font-bold tracking-[-0.02em] text-sidebar-foreground max-xl:sr-only"
-			>{m.app_name()}</span
 		>
+			{m.app_name()}
+		</span>
 	</a>
 
 	{#each primaryNav as item (item.href)}{@render link(item)}{/each}

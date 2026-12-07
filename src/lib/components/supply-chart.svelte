@@ -179,8 +179,10 @@
 							y={g.ongoing ? base + 4 : base - 7}
 							text-anchor={g.ongoing ? 'start' : 'middle'}
 							class="fill-status-overdue text-[11px] font-semibold num"
-							aria-hidden="true">{m.customer_supply_gap_days({ count: g.days })}</text
+							aria-hidden="true"
 						>
+							{m.customer_supply_gap_days({ count: g.days })}
+						</text>
 					{/if}
 				{/each}
 
@@ -199,8 +201,10 @@
 						y={PAD_TOP - 11}
 						text-anchor="end"
 						class="fill-foreground text-[11.5px] font-semibold"
-						aria-hidden="true">{m.due_today()}</text
+						aria-hidden="true"
 					>
+						{m.due_today()}
+					</text>
 				{/if}
 
 				{#each steps as s (s.iso + s.day)}
@@ -219,8 +223,10 @@
 							y={PAD_TOP - 11}
 							text-anchor="middle"
 							class="fill-foreground text-[11.5px] font-semibold num"
-							aria-hidden="true">{p.label}</text
+							aria-hidden="true"
 						>
+							{p.label}
+						</text>
 					{/if}
 				{/each}
 			</svg>
@@ -231,8 +237,10 @@
 			{#each monthTicks as t (t.day)}
 				<span
 					class="absolute top-1.5 text-xs leading-4 whitespace-nowrap text-chart-axis num"
-					style:left="{t.x}px">{t.label}</span
+					style:left="{t.x}px"
 				>
+					{t.label}
+				</span>
 			{/each}
 		</div>
 	{/if}

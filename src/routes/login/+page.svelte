@@ -36,8 +36,10 @@
 			'grid shrink-0 place-items-center rounded-[10px] bg-accent font-extrabold text-primary-text',
 			size
 		)}
-		aria-hidden="true">{m.app_name().slice(0, 1)}</span
+		aria-hidden="true"
 	>
+		{m.app_name().slice(0, 1)}
+	</span>
 {/snippet}
 
 <!-- On the gradient: a translucent track with a white pill. On the surface (phone): a grey track. -->
@@ -45,8 +47,9 @@
 	<div class={cn('flex items-center gap-3', cls)}>
 		<span
 			class={cn('text-[13px] font-semibold', onHero ? 'text-white/80' : 'text-muted-foreground')}
-			>{m.language()}</span
 		>
+			{m.language()}
+		</span>
 		<ToggleGroup.Root
 			type="single"
 			size="sm"
@@ -63,8 +66,10 @@
 						onHero
 							? 'text-white/85 hover:text-white'
 							: 'text-muted-foreground hover:text-foreground'
-					)}>{localeName(locale)}</ToggleGroup.Item
+					)}
 				>
+					{localeName(locale)}
+				</ToggleGroup.Item>
 			{/each}
 		</ToggleGroup.Root>
 	</div>

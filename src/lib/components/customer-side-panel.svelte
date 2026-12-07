@@ -168,8 +168,10 @@
 								? 'bg-primary text-primary-foreground'
 								: 'border border-border bg-card text-avatar-foreground'
 						)}
-						aria-hidden="true">{i + 1}</span
+						aria-hidden="true"
 					>
+						{i + 1}
+					</span>
 					{step}
 				</li>
 			{/each}

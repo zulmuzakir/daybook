@@ -106,12 +106,13 @@
 		{#if selected && selected.id === value}
 			<UserIcon class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
 			<span class="min-w-0 flex-1 truncate text-left">
-				{selected.name}<span class="text-foreground num">&nbsp;· {formatPhone(selected.phone)}</span
-				>
+				{selected.name}<span class="text-foreground num">
+					&nbsp;· {formatPhone(selected.phone)}
+				</span>
 			</span>
-			<span class="shrink-0 text-[13.5px] font-semibold text-primary-text" aria-hidden="true"
-				>{m.order_customer_change()}</span
-			>
+			<span class="shrink-0 text-[13.5px] font-semibold text-primary-text" aria-hidden="true">
+				{m.order_customer_change()}
+			</span>
 		{:else}
 			<UserIcon class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
 			<span class="flex-1 text-left text-muted-foreground">{m.order_customer_choose()}</span>

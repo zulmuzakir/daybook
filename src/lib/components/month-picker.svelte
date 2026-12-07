@@ -94,8 +94,10 @@
 				{#if cell.disabled}
 					<span
 						class="inline-flex h-12 items-center justify-center rounded-lg border border-rule bg-muted text-[15px] font-medium text-disabled-foreground md:h-11"
-						aria-disabled="true">{cell.label}</span
+						aria-disabled="true"
 					>
+						{cell.label}
+					</span>
 				{:else}
 					<a
 						href={hrefFor(cell.key)}
@@ -109,11 +111,13 @@
 									? 'border-foreground/70 font-semibold hover:bg-muted'
 									: 'border-border bg-card hover:bg-muted'
 						)}
-						>{cell.label}{#if cell.key === current && cell.key !== month}<span
-								class="text-[10.5px] leading-3 font-medium text-primary-text"
-								>{m.month_picker_current()}</span
-							>{/if}</a
 					>
+						{cell.label}{#if cell.key === current && cell.key !== month}<span
+								class="text-[10.5px] leading-3 font-medium text-primary-text"
+							>
+								{m.month_picker_current()}
+							</span>{/if}
+					</a>
 				{/if}
 			{/each}
 		</div>
@@ -155,8 +159,10 @@
 			</Popover.Trigger>
 			<Popover.Content
 				class="w-[320px] rounded-[12px] border border-rule p-3.5 shadow-[0px_8px_24px_color-mix(in_oklch,var(--shadow-tint)_14%,transparent)] ring-0"
-				align="center">{@render grid()}</Popover.Content
+				align="center"
 			>
+				{@render grid()}
+			</Popover.Content>
 		</Popover.Root>
 	{:else}
 		<Drawer.Root {open} onOpenChange={setOpen}>
@@ -168,17 +174,18 @@
 			<Drawer.Content class="data-[vaul-drawer-direction=bottom]:rounded-t-[16px]">
 				<div class="flex flex-col gap-2 px-4 pt-2 pb-[calc(1.75rem+env(safe-area-inset-bottom))]">
 					<div class="flex h-11 items-center justify-between">
-						<Drawer.Title class="text-[18px] leading-[22px] font-bold"
-							>{m.month_picker_title()}</Drawer.Title
-						>
+						<Drawer.Title class="text-[18px] leading-[22px] font-bold">
+							{m.month_picker_title()}
+						</Drawer.Title>
 						<div class="flex items-center gap-1">
 							{#if month !== current}
 								<a
 									href={hrefFor(current)}
 									onclick={() => setOpen(false)}
 									class="inline-flex h-11 items-center px-2 text-sm font-semibold text-primary-text"
-									>{m.orders_this_month()}</a
 								>
+									{m.orders_this_month()}
+								</a>
 							{/if}
 							<Drawer.Close
 								class="grid size-11 place-items-center rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring"

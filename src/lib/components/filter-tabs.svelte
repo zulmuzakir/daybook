@@ -79,16 +79,20 @@
 					href={item.href}
 					class={tabClass(on)}
 					aria-current={on ? 'page' : undefined}
-					data-active={on || undefined}>{@render content(item, on)}</a
+					data-active={on || undefined}
 				>
+					{@render content(item, on)}
+				</a>
 			{:else}
 				<button
 					type="button"
 					class={tabClass(on)}
 					aria-pressed={on}
 					data-active={on || undefined}
-					onclick={() => onselect?.(item.key)}>{@render content(item, on)}</button
+					onclick={() => onselect?.(item.key)}
 				>
+					{@render content(item, on)}
+				</button>
 			{/if}
 		{/each}
 	</div>

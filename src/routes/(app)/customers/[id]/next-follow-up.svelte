@@ -199,9 +199,9 @@
 			class="flex flex-col gap-2.5 pt-1"
 		>
 			<input type="hidden" name="customerId" value={customerId} />
-			<Label for="schedule-date" class="text-ui leading-4 font-semibold"
-				>{m.customer_schedule_date()}</Label
-			>
+			<Label for="schedule-date" class="text-ui leading-4 font-semibold">
+				{m.customer_schedule_date()}
+			</Label>
 			<ToggleGroup.Root
 				type="single"
 				spacing={2}

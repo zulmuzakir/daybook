@@ -47,8 +47,10 @@
 					: tone === 'today'
 						? 'text-status-today'
 						: 'text-muted-foreground'
-			)}>{count}</span
+			)}
 		>
+			{count}
+		</span>
 	{/if}
 	{#if ontoggle}
 		<ChevronDownIcon

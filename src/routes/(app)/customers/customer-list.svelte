@@ -82,12 +82,13 @@
 					<a
 						href={resolve('/(app)/customers/[id]', { id: item.id })}
 						class="truncate text-[15px] leading-5 font-semibold outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
-						>{item.name}</a
 					>
+						{item.name}
+					</a>
 					{#if inactive}
-						<span class="shrink-0 text-xs font-semibold text-muted-foreground xl:hidden"
-							>{customerStatusLabel(item.status)}</span
-						>
+						<span class="shrink-0 text-xs font-semibold text-muted-foreground xl:hidden">
+							{customerStatusLabel(item.status)}
+						</span>
 					{/if}
 				</p>
 				<p
@@ -106,8 +107,10 @@
 				class={cn(
 					'hidden truncate text-[13px] xl:block',
 					inactive ? 'text-muted-foreground' : 'font-semibold'
-				)}>{customerStatusLabel(item.status)}</span
+				)}
 			>
+				{customerStatusLabel(item.status)}
+			</span>
 			<WaIconButton
 				href={waLink(item.phone)}
 				label={m.customers_send_to({ name: item.name })}

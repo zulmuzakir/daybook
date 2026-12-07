@@ -75,9 +75,9 @@
 								</p>
 							</div>
 							<span class="hidden truncate text-ui text-muted-foreground num xl:block">{qty}</span>
-							<span class={cn('hidden truncate text-ui font-semibold md:block', tone(h.outcome))}
-								>{label(h.outcome)}</span
-							>
+							<span class={cn('hidden truncate text-ui font-semibold md:block', tone(h.outcome))}>
+								{label(h.outcome)}
+							</span>
 							<span class="hidden md:block" aria-hidden="true"></span>
 						</a>
 					</li>
