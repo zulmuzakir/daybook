@@ -63,9 +63,9 @@
 		     inputs without motion: they change as the user types. -->
 		<div class="flex flex-col gap-3" in:fade={{ duration: motionMs(DURATION.fast) }}>
 			<p class="flex items-baseline gap-2">
-				<span class="text-[40px] leading-none font-bold tracking-[-0.03em] num"
-					>±{plan.daysLeft}</span
-				>
+				<span class="text-[40px] leading-none font-bold tracking-[-0.03em] num">
+					±{plan.daysLeft}
+				</span>
 				<span class="text-[15px] text-muted-foreground">{m.order_preview_days_left()}</span>
 			</p>
 			<p class="text-[14.5px] leading-[21px]">
@@ -83,8 +83,9 @@
 							duePct > 40 ? '-translate-x-[calc(100%-6px)]' : '-translate-x-1.5'
 						)}
 						style:left="{duePct}%"
-						>{m.order_preview_due_marker({ date: plan.due })}{duePct > 40 ? ' ↓' : ''}</span
 					>
+						{m.order_preview_due_marker({ date: plan.due })}{duePct > 40 ? ' ↓' : ''}
+					</span>
 				</div>
 				<div class="flex h-2.5 overflow-hidden rounded-full bg-track" aria-hidden="true">
 					<div class="h-full bg-band-ok" style:width="{duePct}%"></div>

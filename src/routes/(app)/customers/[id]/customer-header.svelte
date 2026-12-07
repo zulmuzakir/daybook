@@ -141,9 +141,9 @@
 					{customer.name}
 				</h1>
 				<p class="mt-[3px] text-sm leading-[18px] text-muted-foreground num">
-					<a href={`tel:+${customer.phone}`} class="hover:text-foreground hover:underline"
-						>{formatPhone(customer.phone)}</a
-					>&nbsp;· {customerStatusLabel(customer.status)}
+					<a href={`tel:+${customer.phone}`} class="hover:text-foreground hover:underline">
+						{formatPhone(customer.phone)}
+					</a>&nbsp;· {customerStatusLabel(customer.status)}
 				</p>
 				{#if daysLeft !== null && daysLeft < 0}
 					<p class="mt-0.5 text-sm leading-[18px] font-semibold text-status-overdue">

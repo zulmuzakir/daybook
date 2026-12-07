@@ -66,15 +66,15 @@
 			</p>
 		</div>
 		<p class="flex items-baseline gap-2.5 border-b border-rule pb-[18px]">
-			<span class="text-4xl leading-none font-bold tracking-[-0.03em] text-muted-foreground num"
-				>{doneToday}</span
-			>
+			<span class="text-4xl leading-none font-bold tracking-[-0.03em] text-muted-foreground num">
+				{doneToday}
+			</span>
 			<span class="text-sm text-muted-foreground">{m.queue_done_contacted_rest()}</span>
 		</p>
 		<p class="flex items-baseline gap-2.5 border-b border-rule pb-[18px]">
-			<span class="text-4xl leading-none font-bold tracking-[-0.03em] text-status-today num"
-				>{waitingCount}</span
-			>
+			<span class="text-4xl leading-none font-bold tracking-[-0.03em] text-status-today num">
+				{waitingCount}
+			</span>
 			<span class="text-sm text-muted-foreground">{m.queue_done_waiting_rest()}</span>
 		</p>
 		{#if next}

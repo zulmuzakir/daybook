@@ -259,8 +259,9 @@
 						<a
 							href="{resolve('/(app)')}?tab=winback"
 							class="hidden shrink-0 text-[13.5px] font-semibold whitespace-nowrap text-primary-text hover:underline md:inline"
-							>{m.customer_open_in_queue()}</a
 						>
+							{m.customer_open_in_queue()}
+						</a>
 					</div>
 					<ul>
 						{#each ins.winback as w (w.customerId)}
@@ -270,21 +271,24 @@
 								<div class="min-w-0 flex-1">
 									<a
 										href={resolve('/(app)/customers/[id]', { id: w.customerId })}
-										class="block truncate text-[15px] font-semibold hover:underline">{w.name}</a
+										class="block truncate text-[15px] font-semibold hover:underline"
 									>
+										{w.name}
+									</a>
 									<p class="mt-0.5 truncate text-[13px] text-muted-foreground">
 										{#if w.lastOrderDate}{m.insights_winback_order({
 												date: formatDate(w.lastOrderDate, lang, 'short')
-											})}{/if}{#if out}<span class="md:hidden"
-												>{w.lastOrderDate ? ' · ' : ''}{out}</span
-											>{/if}
+											})}{/if}{#if out}<span class="md:hidden">
+												{w.lastOrderDate ? ' · ' : ''}{out}
+											</span>{/if}
 									</p>
 								</div>
 								{#if out}
 									<span
 										class="hidden text-[13px] font-semibold whitespace-nowrap text-status-overdue md:inline"
-										>{out}</span
 									>
+										{out}
+									</span>
 								{/if}
 								<WaIconButton
 									href={queueHref(w.followUpId)}
@@ -307,9 +311,9 @@
 						>
 							<th class="w-[60px] font-semibold xl:w-16">{m.insights_month_col()}</th>
 							<th class="font-semibold xl:w-[60px] xl:text-right">{m.insights_orders_col()}</th>
-							<th class="hidden xl:table-cell"
-								><span class="sr-only">{m.insights_revenue()}</span></th
-							>
+							<th class="hidden xl:table-cell">
+								<span class="sr-only">{m.insights_revenue()}</span>
+							</th>
 							<th class="w-[130px] text-right font-semibold">{m.insights_revenue_col()}</th>
 						</tr>
 					</thead>

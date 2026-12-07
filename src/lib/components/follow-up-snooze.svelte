@@ -89,9 +89,9 @@
 			disabled={snooze.pending}
 			aria-busy={snooze.pendingFor(addDays(today, 3))}
 		>
-			<BusyLabel busy={snooze.pendingFor(addDays(today, 3))}
-				>{m.today_plus_days({ count: 3 })}</BusyLabel
-			>
+			<BusyLabel busy={snooze.pendingFor(addDays(today, 3))}>
+				{m.today_plus_days({ count: 3 })}
+			</BusyLabel>
 		</Button>
 		<Button
 			type="submit"
@@ -102,9 +102,9 @@
 			disabled={snooze.pending}
 			aria-busy={snooze.pendingFor(addDays(today, 7))}
 		>
-			<BusyLabel busy={snooze.pendingFor(addDays(today, 7))}
-				>{m.today_plus_days({ count: 7 })}</BusyLabel
-			>
+			<BusyLabel busy={snooze.pendingFor(addDays(today, 7))}>
+				{m.today_plus_days({ count: 7 })}
+			</BusyLabel>
 		</Button>
 		<Input
 			type="date"

@@ -163,9 +163,9 @@
 		{#if item.lastOrder && supply}
 			<section class={section}>
 				<p class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-					<span class="text-[34px] leading-none font-bold tracking-[-0.03em] num {supply.tone}"
-						>{supply.big}</span
-					>
+					<span class="text-[34px] leading-none font-bold tracking-[-0.03em] num {supply.tone}">
+						{supply.big}
+					</span>
 					<span class="text-sm text-muted-foreground">{supply.text}</span>
 				</p>
 				<SupplyTrack
@@ -194,9 +194,9 @@
 					<input type="hidden" name="body" value={toTemplate(edited, item.vars)} />
 					<AlertDialog.Header>
 						<AlertDialog.Title>{m.queue_template_confirm_title()}</AlertDialog.Title>
-						<AlertDialog.Description
-							>{m.queue_template_confirm_description()}</AlertDialog.Description
-						>
+						<AlertDialog.Description>
+							{m.queue_template_confirm_description()}
+						</AlertDialog.Description>
 					</AlertDialog.Header>
 					<AlertDialog.Footer class="mt-4">
 						<AlertDialog.Cancel type="button">{m.cancel()}</AlertDialog.Cancel>

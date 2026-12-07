@@ -59,9 +59,9 @@
 	<div class="flex-1 rounded-[10px] border border-rule bg-card px-4 py-3.5">
 		<p class="text-[12.5px] font-semibold text-muted-foreground">{label}</p>
 		<p class="mt-1 flex items-baseline gap-2">
-			<span class={cn('text-[28px] leading-none font-bold tracking-[-0.03em] num', tone)}
-				>{value}</span
-			>
+			<span class={cn('text-[28px] leading-none font-bold tracking-[-0.03em] num', tone)}>
+				{value}
+			</span>
 			<span class="text-[13px] text-muted-foreground">{sub}</span>
 		</p>
 	</div>
@@ -106,9 +106,9 @@
 			<ul>
 				{#each shownSkipped as row (row.line)}
 					<li class="flex gap-3 border-b border-rule py-2.5 text-sm">
-						<span class="w-16 shrink-0 text-muted-foreground num"
-							>{m.import_row_line({ line: row.line })}</span
-						>
+						<span class="w-16 shrink-0 text-muted-foreground num">
+							{m.import_row_line({ line: row.line })}
+						</span>
 						<div class="min-w-0 flex-1">
 							<p class="truncate font-semibold" title={row.name}>{row.name}</p>
 							<p class="mt-px text-[13px] leading-[19px] text-muted-foreground">

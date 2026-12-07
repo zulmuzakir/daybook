@@ -69,8 +69,10 @@
 			class={cn(
 				'inline-flex h-11 items-center rounded-sm px-2 text-sm font-semibold text-primary-text outline-none focus-visible:ring-3 focus-visible:ring-ring',
 				cls
-			)}>{m.orders_this_month()}</a
+			)}
 		>
+			{m.orders_this_month()}
+		</a>
 	{/if}
 {/snippet}
 
@@ -167,9 +169,9 @@
 						>
 							<span>
 								{dayFmt.format(new Date(`${day.date}T00:00:00Z`))}
-								<span class="ml-1.5 font-medium text-muted-foreground"
-									>{m.orders_day_count({ count: day.items.length })}</span
-								>
+								<span class="ml-1.5 font-medium text-muted-foreground">
+									{m.orders_day_count({ count: day.items.length })}
+								</span>
 							</span>
 							<span class="num">{formatRupiah(day.total)}</span>
 						</h2>

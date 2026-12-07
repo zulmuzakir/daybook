@@ -58,9 +58,9 @@
 				)}
 			>
 				<item.icon class="size-5 text-muted-foreground" aria-hidden="true" />
-				<span class="flex-1 leading-[18px]"
-					>{item.href === '/import' ? m.import_title() : item.label()}</span
-				>
+				<span class="flex-1 leading-[18px]">
+					{item.href === '/import' ? m.import_title() : item.label()}
+				</span>
 				<ChevronRight class="size-4 opacity-70" aria-hidden="true" />
 			</a>
 		{/each}

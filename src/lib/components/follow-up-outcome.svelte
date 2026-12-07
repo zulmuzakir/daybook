@@ -167,11 +167,12 @@
 			<a
 				href={resolve('/(app)/orders/new') + `?customer=${item.customer.id}&from=queue`}
 				class={optionClass}
-				>{m.card_outcome_ordered()}<ArrowUpRightIcon
+			>
+				{m.card_outcome_ordered()}<ArrowUpRightIcon
 					class="size-4 text-muted-foreground"
 					aria-hidden="true"
-				/></a
-			>
+				/>
+			</a>
 			<!-- eslint-enable svelte/no-navigation-without-resolve -->
 			{#each OPTIONS as o (o)}
 				<label

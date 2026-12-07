@@ -81,9 +81,9 @@
 					class={i === 0 ? 'stroke-border' : 'stroke-rule'}
 					stroke-width="1"
 				/>
-				<text x={AXIS - 8} y={ly + 4} text-anchor="end" class="fill-chart-axis text-[11.5px] num"
-					>{fmt.format(step * i)}</text
-				>
+				<text x={AXIS - 8} y={ly + 4} text-anchor="end" class="fill-chart-axis text-[11.5px] num">
+					{fmt.format(step * i)}
+				</text>
 			{/each}
 			{#each days as d, i (d.date)}
 				{@const cx = AXIS + slot * (i + 0.5)}
@@ -103,8 +103,10 @@
 						x={Math.min(cx, width - 16)}
 						y={base - h - 7}
 						text-anchor="middle"
-						class="fill-primary-text text-xs font-bold num">{fmt.format(millions[i])}</text
+						class="fill-primary-text text-xs font-bold num"
 					>
+						{fmt.format(millions[i])}
+					</text>
 				{/if}
 				{#if showLabel(d.date, i)}
 					<text
@@ -113,8 +115,10 @@
 						text-anchor="middle"
 						class={isToday
 							? 'fill-foreground text-xs font-bold num'
-							: 'fill-chart-axis text-xs font-medium num'}>{dayNumber(d.date)}</text
+							: 'fill-chart-axis text-xs font-medium num'}
 					>
+						{dayNumber(d.date)}
+					</text>
 				{/if}
 			{/each}
 		</svg>

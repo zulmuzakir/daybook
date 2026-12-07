@@ -71,22 +71,25 @@
 			<Button
 				href={resolve('/(app)')}
 				class="h-11 w-full px-[18px] text-sm font-semibold md:h-10 md:w-auto desk:h-10"
-				>{m.error_page_home()}</Button
 			>
+				{m.error_page_home()}
+			</Button>
 		{:else}
 			<Button
 				onclick={retry}
 				disabled={retrying}
 				class="h-11 w-full px-[18px] text-sm font-semibold md:h-10 md:w-auto desk:h-10"
-				>{m.error_page_retry()}</Button
 			>
+				{m.error_page_retry()}
+			</Button>
 			{#if !offline}
 				<Button
 					href={resolve('/(app)')}
 					variant="outline"
 					class="h-11 w-full px-[18px] text-sm font-semibold md:h-10 md:w-auto desk:h-10"
-					>{m.error_page_home()}</Button
 				>
+					{m.error_page_home()}
+				</Button>
 			{/if}
 		{/if}
 	</div>

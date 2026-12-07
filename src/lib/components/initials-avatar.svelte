@@ -45,5 +45,7 @@
 		className
 	)}
 	style:view-transition-name={vtName}
-	aria-hidden="true">{initialsOf(name)}</span
+	aria-hidden="true"
 >
+	{initialsOf(name)}
+</span>

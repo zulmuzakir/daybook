@@ -283,8 +283,8 @@
 								<span class="font-semibold">{m.order_more_details()}</span><span
 									class="text-muted-foreground num group-open:hidden"
 								>
-									&nbsp;· {totalText}</span
-								>
+									&nbsp;· {totalText}
+								</span>
 							</span>
 							<ChevronDownIcon
 								class="size-[18px] shrink-0 text-muted-foreground transition-transform duration-(--motion-base) ease-motion group-open:rotate-180"

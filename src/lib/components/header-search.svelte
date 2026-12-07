@@ -116,8 +116,10 @@
 		{:else}
 			<kbd
 				class="pointer-events-none absolute top-1/2 right-2 hidden -translate-y-1/2 rounded-[4px] border border-rule px-1.5 py-px text-xs font-semibold text-ink lg:block"
-				aria-hidden="true">/</kbd
+				aria-hidden="true"
 			>
+				/
+			</kbd>
 		{/if}
 	</div>
 </div>

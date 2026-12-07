@@ -235,9 +235,12 @@
 
 							<div class="flex items-center justify-between gap-4">
 								<div>
-									<Label for={`product-${p.id}-active`} class="text-sm leading-[18px] font-semibold"
-										>{m.settings_product_active()}</Label
+									<Label
+										for={`product-${p.id}-active`}
+										class="text-sm leading-[18px] font-semibold"
 									>
+										{m.settings_product_active()}
+									</Label>
 									<p class="text-[13px] leading-[18px] text-muted-foreground">
 										{m.settings_product_active_hint()}
 									</p>
@@ -255,9 +258,9 @@
 									disabled={productAction.pending}
 									aria-busy={productAction.pendingFor(p.id)}
 								>
-									<BusyLabel busy={productAction.pendingFor(p.id)}
-										>{m.settings_product_save()}</BusyLabel
-									>
+									<BusyLabel busy={productAction.pendingFor(p.id)}>
+										{m.settings_product_save()}
+									</BusyLabel>
 								</Button>
 							</div>
 						</form>
@@ -289,8 +292,9 @@
 										/>
 										<span
 											class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-[13px] text-muted-foreground"
-											>{f.unit}</span
 										>
+											{f.unit}
+										</span>
 									</div>
 									<FieldError message={rulesErrors[f.key]} />
 								</div>
@@ -326,8 +330,9 @@
 								<Tabs.Trigger
 									value={kind}
 									class="h-11 flex-none px-0 text-sm group-data-horizontal/tabs:after:bottom-0 data-active:font-bold"
-									>{templateTabLabel(kind)}</Tabs.Trigger
 								>
+									{templateTabLabel(kind)}
+								</Tabs.Trigger>
 							{/each}
 						</Tabs.List>
 
@@ -361,8 +366,9 @@
 									disabled={templatesAction.pending}
 									aria-busy={templatesAction.pending}
 								>
-									<BusyLabel busy={templatesAction.pending}>{m.settings_templates_save()}</BusyLabel
-									>
+									<BusyLabel busy={templatesAction.pending}>
+										{m.settings_templates_save()}
+									</BusyLabel>
 								</Button>
 							</div>
 						</form>

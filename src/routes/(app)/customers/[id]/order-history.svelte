@@ -108,9 +108,9 @@
 					out:slide={{ duration: motionMs(DURATION.base), easing: EASE }}
 				>
 					<span class="flex flex-col items-center leading-none num xl:hidden" aria-hidden="true">
-						<span class="text-[17px] leading-[22px] font-bold"
-							>{dayFmt.format(utc(o.orderDate))}</span
-						>
+						<span class="text-[17px] leading-[22px] font-bold">
+							{dayFmt.format(utc(o.orderDate))}
+						</span>
 						<span class="text-xs leading-4 text-muted-foreground">
 							{monthFmt.format(utc(o.orderDate))}
 						</span>
