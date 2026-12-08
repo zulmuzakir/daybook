@@ -51,13 +51,23 @@ export const optStr = (max: number) =>
 		v.transform((s) => (s === '' ? null : s))
 	);
 
-/** Integer field; tolerates thousand separators (`505.000`). */
+const PLAIN_INT = /^-?\d+$/;
+const GROUPED_INT = /^\d{1,3}(?:\.\d{3})+$|^\d{1,3}(?:,\d{3})+$/;
+
+function parseIntegerInput(raw: string): number {
+	const s = raw.trim();
+	if (PLAIN_INT.test(s)) return Number(s);
+	if (GROUPED_INT.test(s)) return Number(s.replace(/[.,]/g, ''));
+	return Number.NaN;
+}
+
+/** Integer field; tolerates thousand separators (`505.000` / `505,000`). */
 export const int = (min: number, max: number) =>
 	v.pipe(
 		v.string(),
-		v.transform((s) => s.replace(/\D/g, '')),
+		v.trim(),
 		v.nonEmpty(),
-		v.transform(Number),
+		v.transform(parseIntegerInput),
 		v.integer(),
 		v.minValue(min),
 		v.maxValue(max)
@@ -67,8 +77,8 @@ export const int = (min: number, max: number) =>
 export const optInt = (min: number, max: number) =>
 	v.pipe(
 		v.optional(v.string(), ''),
-		v.transform((s) => s.replace(/\D/g, '')),
-		v.transform((s) => (s === '' ? null : Number(s))),
+		v.trim(),
+		v.transform((s) => (s === '' ? null : parseIntegerInput(s))),
 		v.nullable(v.pipe(v.number(), v.integer(), v.minValue(min), v.maxValue(max)))
 	);
 
