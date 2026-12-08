@@ -3,15 +3,22 @@ import { paraglideMiddleware } from '#lib/paraglide/server.js';
 import { type Handle, type HandleServerError, sequence } from '@sveltejs/kit/hooks';
 import { building, dev } from '$app/env';
 import { env } from 'cloudflare:workers';
-import { createAuth } from '#lib/server/auth.ts';
-import { AUTH_BASE_PATH, limitOAuthStart } from '#lib/server/oauth-limit.ts';
+import { createAuth, type AuthUser } from '#lib/server/auth.ts';
+import { AUTH_BASE_PATH, limitAuthStart } from '#lib/server/oauth-limit.ts';
 import { getDb } from '#lib/server/db/index.ts';
+import { user as userTable } from '#lib/server/db/auth.schema.ts';
 import { instrumentD1, newDbStats, serverTiming } from '#lib/server/db/timing.ts';
 import { isAllowedEmail, parseAllowedEmails } from '#lib/server/allowed-emails.ts';
 import { ALLOWED_EMAILS } from '$app/env/private';
+import { eq } from 'drizzle-orm';
 import { svelteKitHandler } from 'better-auth/svelte-kit';
 
 const allowed = parseAllowedEmails(ALLOWED_EMAILS);
+
+function isUserActive(u: AuthUser): boolean {
+	if (!u.banned) return true;
+	return u.banExpires != null && new Date(u.banExpires).getTime() < Date.now();
+}
 
 const handleParaglide: Handle = ({ event, resolve }) =>
 	paraglideMiddleware(event.request, ({ request, locale }) => {
@@ -76,7 +83,7 @@ const handleAuth: Handle = async ({ event, resolve }) => {
 		);
 	};
 
-	const limited = await limitOAuthStart(event, env.OAUTH_START_LIMITER);
+	const limited = await limitAuthStart(event, env.OAUTH_START_LIMITER);
 	if (limited) return timed(limited);
 
 	const d1 = env.DB;
@@ -94,8 +101,15 @@ const handleAuth: Handle = async ({ event, resolve }) => {
 		ms: performance.now() - mark,
 		desc: `${stats.trips - tripsBefore} trips`
 	});
-	const session = found && isAllowedEmail(found.user.email, allowed) ? found : null;
+	const session = found && isUserActive(found.user) ? found : null;
 	if (session) {
+		if (isAllowedEmail(session.user.email, allowed) && session.user.role !== 'admin') {
+			await event.locals.db
+				.update(userTable)
+				.set({ role: 'admin' })
+				.where(eq(userTable.id, session.user.id));
+			session.user.role = 'admin';
+		}
 		event.locals.session = session.session;
 		event.locals.user = session.user;
 		event.locals.crm = { db: event.locals.db, ownerId: session.user.id };
@@ -106,8 +120,8 @@ const handleAuth: Handle = async ({ event, resolve }) => {
 		event.route.id === '/login' ||
 		event.route.id === '/health';
 	if (!session && !isPublic) {
-		// A valid Google session whose email left the allowlist gets told why instead of a silent bounce.
-		const location = found ? '/login?error=not_allowed' : '/login';
+		// Banned users with a remaining session cookie get told why instead of a silent bounce.
+		const location = found ? '/login?error=banned' : '/login';
 		return timed(new Response(null, { status: 303, headers: { location } }));
 	}
 

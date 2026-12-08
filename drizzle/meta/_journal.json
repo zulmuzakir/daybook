@@ -50,6 +50,13 @@
       "when": 1796570000000,
       "tag": "0006_neutral_default_product",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796739484961,
+      "tag": "0007_username_and_admin",
+      "breakpoints": true
     }
   ]
 }
