@@ -8,8 +8,9 @@
 		"binding": "ASSETS",
 		"directory": ".svelte-kit/cloudflare"
 	},
-	// `database_id` is not a secret. Get it from `wrangler d1 create daybook-db`; every fork must
-	// create its own database and paste its id here.
+	// `database_id` is not a secret. Get it from `wrangler d1 create daybook-db`. Keep this blank
+	// and pass `D1_DATABASE_ID` in CI (or copy to a gitignored `wrangler.local.jsonc` locally), or
+	// paste your database id here on a fork.
 	"d1_databases": [
 		{
 			"binding": "DB",
