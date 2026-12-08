@@ -4,7 +4,8 @@ import { type Handle, type HandleServerError, sequence } from '@sveltejs/kit/hoo
 import { building, dev } from '$app/env';
 import { env } from 'cloudflare:workers';
 import { createAuth, type AuthUser } from '#lib/server/auth.ts';
-import { AUTH_BASE_PATH, limitAuthStart } from '#lib/server/oauth-limit.ts';
+import { limitAuthStart } from '#lib/server/oauth-limit.ts';
+import { isPublicRoute } from '#lib/server/public-routes.ts';
 import { getDb } from '#lib/server/db/index.ts';
 import { user as userTable } from '#lib/server/db/auth.schema.ts';
 import { instrumentD1, newDbStats, serverTiming } from '#lib/server/db/timing.ts';
@@ -115,10 +116,7 @@ const handleAuth: Handle = async ({ event, resolve }) => {
 		event.locals.crm = { db: event.locals.db, ownerId: session.user.id };
 	}
 
-	const isPublic =
-		event.url.pathname.startsWith(`${AUTH_BASE_PATH}/`) ||
-		event.route.id === '/login' ||
-		event.route.id === '/health';
+	const isPublic = isPublicRoute(event.url.pathname, event.route.id);
 	if (!session && !isPublic) {
 		// Banned users with a remaining session cookie get told why instead of a silent bounce.
 		const location = found ? '/login?error=banned' : '/login';

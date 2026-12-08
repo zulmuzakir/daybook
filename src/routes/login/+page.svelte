@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import { localeName } from '#lib/components/app-shell/preference-items.svelte';
@@ -194,6 +195,16 @@
 			<GoogleButton disabled={signingIn || loginAction.pending} label={m.login_google()} />
 		</form>
 		<p class="text-[13px] leading-[19px] text-muted-foreground">{m.login_footnote()}</p>
+		<div
+			class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] leading-[19px] text-muted-foreground"
+		>
+			<a href={resolve('/privacy')} class="hover:text-foreground hover:underline">
+				{m.privacy_title()}
+			</a>
+			<a href={resolve('/terms')} class="hover:text-foreground hover:underline">
+				{m.terms_title()}
+			</a>
+		</div>
 	</div>
 {/snippet}
 
