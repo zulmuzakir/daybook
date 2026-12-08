@@ -1,12 +1,13 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { isAPIError } from 'better-auth/api';
+import { googleAuthEnabled } from '#lib/server/auth.ts';
 import { PASSWORD_REDACT_FIELDS, loginSchema } from '#lib/server/auth-schemas.ts';
 import { parseForm } from '#lib/server/crm/form.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
 	if (locals.user) return redirect(302, '/');
-	return {};
+	return { googleEnabled: googleAuthEnabled };
 };
 
 export const actions: Actions = {
@@ -54,6 +55,9 @@ export const actions: Actions = {
 	},
 
 	google: async ({ locals, request }) => {
+		if (!googleAuthEnabled) {
+			return fail(403, { action: 'google' as const, failed: true });
+		}
 		const result = await locals.auth.api.signInSocial({
 			body: { provider: 'google', callbackURL: '/', errorCallbackURL: '/login' },
 			headers: request.headers

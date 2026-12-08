@@ -8,7 +8,7 @@ const sqlLiteral = (value: string) => `'${value.replaceAll("'", "''")}'`;
 function seed(args: string[]) {
 	const email = args[0]?.trim();
 	if (args.length !== 1 || !email)
-		throw new Error('Usage: pnpm db:seed:local <existing-google-email>');
+		throw new Error('Usage: pnpm db:seed:local <existing-user-email>');
 
 	const wrangler = ['exec', 'wrangler', 'd1', 'execute', 'daybook-db', '--local'];
 	const persistTo = process.env.D1_LOCAL_PERSIST_TO;
@@ -43,7 +43,7 @@ function seed(args: string[]) {
 	}
 	const rows = result[0].results;
 	if (rows.length !== 1)
-		throw new Error(`Expected exactly one local Google account for ${email}; found ${rows.length}`);
+		throw new Error(`Expected exactly one local user for ${email}; found ${rows.length}`);
 	const row = rows[0];
 	if (typeof row?.id !== 'string' || !row.id || row.owner_id !== row.id) {
 		throw new Error('Local account has no provisioned CRM settings; apply the migrations first');

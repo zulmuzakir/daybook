@@ -21,7 +21,7 @@
 	import { cn } from '#lib/utils.js';
 	import type { PageProps } from './$types';
 
-	let { form }: PageProps = $props();
+	let { data, form }: PageProps = $props();
 
 	type LoginForm = {
 		action?: 'password' | 'google';
@@ -64,7 +64,9 @@
 			return m.login_banned();
 		}
 		if (result?.invalidCredentials) return m.login_invalid_credentials();
-		if (page.url.searchParams.has('error') || result?.failed) return m.login_failed();
+		if (page.url.searchParams.has('error') || result?.failed) {
+			return data.googleEnabled ? m.login_failed() : m.login_failed_generic();
+		}
 		return null;
 	});
 
@@ -125,7 +127,9 @@
 	<div class="flex flex-col gap-5">
 		<div>
 			<h1 class="text-[26px] leading-8 font-bold tracking-[-0.02em]">{m.login_title()}</h1>
-			<p class="mt-1 text-[15px] leading-[22px] text-muted-foreground">{m.login_subtitle()}</p>
+			<p class="mt-1 text-[15px] leading-[22px] text-muted-foreground">
+				{data.googleEnabled ? m.login_subtitle() : m.login_subtitle_password()}
+			</p>
 		</div>
 		{#if error}
 			<div role="alert" class="flex items-start gap-2.5 rounded-lg bg-alert px-4 py-3">
@@ -186,14 +190,16 @@
 				<BusyLabel busy={loginAction.pending}>{m.login_submit()}</BusyLabel>
 			</Button>
 		</form>
-		<div class="flex items-center gap-3 text-ui text-muted-foreground">
-			<Separator class="flex-1" />
-			<span>{m.login_or()}</span>
-			<Separator class="flex-1" />
-		</div>
-		<form method="post" action="?/google" onsubmit={() => (signingIn = true)}>
-			<GoogleButton disabled={signingIn || loginAction.pending} label={m.login_google()} />
-		</form>
+		{#if data.googleEnabled}
+			<div class="flex items-center gap-3 text-ui text-muted-foreground">
+				<Separator class="flex-1" />
+				<span>{m.login_or()}</span>
+				<Separator class="flex-1" />
+			</div>
+			<form method="post" action="?/google" onsubmit={() => (signingIn = true)}>
+				<GoogleButton disabled={signingIn || loginAction.pending} label={m.login_google()} />
+			</form>
+		{/if}
 		<p class="text-[13px] leading-[19px] text-muted-foreground">{m.login_footnote()}</p>
 		<div
 			class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] leading-[19px] text-muted-foreground"

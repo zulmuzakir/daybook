@@ -10,7 +10,7 @@ start with defaults and can be edited independently.
 - SvelteKit 3 / Svelte 5 (runes)
 - Cloudflare Workers + D1 (SQLite)
 - Drizzle ORM, with migrations in `drizzle/`
-- better-auth with Google sign-in, limited to an email allowlist
+- better-auth with username/email/password sign-in and optional Google OAuth (`ALLOWED_EMAILS` allowlist)
 - Paraglide for i18n (`id`, `en`)
 - Tailwind CSS v4 + shadcn-svelte
 
@@ -18,7 +18,7 @@ start with defaults and can be edited independently.
 
 - Node.js and pnpm. The repo uses pnpm only (`engineStrict: true` in `pnpm-workspace.yaml`).
 - A Cloudflare account, with wrangler logged in (`pnpm exec wrangler login`).
-- A Google OAuth client (Google Cloud console).
+- A Google OAuth client (Google Cloud console), only if enabling `GOOGLE_AUTH_ENABLED="true"`.
 - Network access during install and build: Paraglide loads its inlang plugins from a CDN.
 
 ## Local setup
@@ -35,15 +35,16 @@ start with defaults and can be edited independently.
    cp .env.example .env
    ```
 
-   | Variable               | Purpose                                                                                          |
-   | ---------------------- | ------------------------------------------------------------------------------------------------ |
-   | `ORIGIN`               | App base URL, `http://localhost:5173` for local dev                                              |
-   | `BETTER_AUTH_SECRET`   | Secret used to sign tokens. In production use 32 characters generated with high entropy          |
-   | `GOOGLE_CLIENT_ID`     | Google OAuth client ID                                                                           |
-   | `GOOGLE_CLIENT_SECRET` | Google OAuth client secret                                                                       |
-   | `ALLOWED_EMAILS`       | Comma-separated Google account emails allowed to sign in (case-insensitive). Empty allows nobody |
+   | Variable               | Purpose                                                                                                         |
+   | ---------------------- | --------------------------------------------------------------------------------------------------------------- |
+   | `ORIGIN`               | App base URL, `http://localhost:5173` for local dev                                                             |
+   | `BETTER_AUTH_SECRET`   | Secret used to sign tokens. In production use 32 characters generated with high entropy                         |
+   | `GOOGLE_AUTH_ENABLED`  | Optional. Set to `"true"` to enable Google sign-in and account linking (defaults to off)                        |
+   | `GOOGLE_CLIENT_ID`     | Optional Google OAuth client ID (required when `GOOGLE_AUTH_ENABLED="true"`)                                    |
+   | `GOOGLE_CLIENT_SECRET` | Optional Google OAuth client secret (required when `GOOGLE_AUTH_ENABLED="true"`)                                |
+   | `ALLOWED_EMAILS`       | Optional comma-separated bootstrap/recovery admin Google emails (case-insensitive) when Google OAuth is enabled |
 
-   Register `<ORIGIN>/api/auth/callback/google` as an authorized redirect URI on the Google OAuth client (`http://localhost:5173/api/auth/callback/google` locally). Put your own Google email in `ALLOWED_EMAILS`, or you cannot sign in.
+   If you enable Google OAuth (`GOOGLE_AUTH_ENABLED="true"`), register `<ORIGIN>/api/auth/callback/google` as an authorized redirect URI on the Google OAuth client (`http://localhost:5173/api/auth/callback/google` locally) and list your admin Google email in `ALLOWED_EMAILS`. Otherwise, leave `GOOGLE_AUTH_ENABLED="false"` and create an admin user in step 4.
 
 3. Apply the migrations to the local D1 database:
 
@@ -56,13 +57,19 @@ start with defaults and can be edited independently.
    local database, apply migrations with
    `pnpm db:migrate:local --persist-to <directory>` and pass the same `--persist-to` to Wrangler dev.
 
-4. Start the dev server at http://localhost:5173:
+4. Create a local admin user (prompts for name, email, username, and password):
+
+   ```sh
+   pnpm admin:create
+   ```
+
+5. Start the dev server at http://localhost:5173:
 
    ```sh
    pnpm dev
    ```
 
-5. Optional: after signing in once, load demo customers, orders and follow-ups into that account.
+6. Optional: after an account exists, load demo customers, orders and follow-ups into that account.
    Reseeding replaces only that account's fixtures and refuses to overwrite linked non-demo work.
    Set `D1_LOCAL_PERSIST_TO` if you used a separate persistence directory.
 
@@ -85,6 +92,8 @@ start with defaults and can be edited independently.
 | `pnpm db:migrate:local`      | Apply migrations to the local `daybook-db`                              |
 | `pnpm db:migrate:remote`     | Apply migrations to the remote `daybook-db`                             |
 | `pnpm db:seed:local <email>` | Load demo data for an existing local account                            |
+| `pnpm admin:create`          | Create (or `--update-existing`) an admin user in local D1               |
+| `pnpm admin:create:remote`   | Create (or `--update-existing`) an admin user in remote D1              |
 | `pnpm deploy`                | `pnpm build` and `wrangler deploy`                                      |
 
 Run `pnpm check`, `pnpm lint` and `pnpm test` before committing.
@@ -127,12 +136,22 @@ The worker is `daybook`. `wrangler.jsonc` binds `DB` to the D1 database `daybook
    ```sh
    pnpm exec wrangler secret put ORIGIN
    pnpm exec wrangler secret put BETTER_AUTH_SECRET
+   # Optional: only needed when enabling Google sign-in
+   pnpm exec wrangler secret put GOOGLE_AUTH_ENABLED
    pnpm exec wrangler secret put GOOGLE_CLIENT_ID
    pnpm exec wrangler secret put GOOGLE_CLIENT_SECRET
    pnpm exec wrangler secret put ALLOWED_EMAILS
    ```
 
-   `ORIGIN` is the production URL. Generate `BETTER_AUTH_SECRET` with `openssl rand -base64 32`. The production Google OAuth client must list `<production ORIGIN>/api/auth/callback/google` as a redirect URI.
+   `ORIGIN` is the production URL. Generate `BETTER_AUTH_SECRET` with `openssl rand -base64 32`. When Google OAuth is enabled (`GOOGLE_AUTH_ENABLED="true"`), the Google OAuth client must list `<production ORIGIN>/api/auth/callback/google` as a redirect URI.
+
+6. Create your initial production admin user in remote D1 (pass `-c wrangler.local.jsonc` if `database_id` is not in `wrangler.jsonc`):
+
+   ```sh
+   pnpm admin:create:remote
+   ```
+
+   If an account with that email already exists in remote D1 (for example from an earlier Google sign-in), pass `-- --update-existing` to promote it to `admin` and set a password.
 
 ### Operating the deployment
 

@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { auth, resolveAuthBaseURL } from './auth.ts';
+import { auth, createAuth, resolveAuthBaseURL } from './auth.ts';
 
 vi.mock('$app/env/private', () => ({
 	ORIGIN: 'https://crm.example',
 	BETTER_AUTH_SECRET: 'dummy-secret-for-auth-configuration-tests',
+	GOOGLE_AUTH_ENABLED: 'true',
 	GOOGLE_CLIENT_ID: 'dummy-google-client',
 	GOOGLE_CLIENT_SECRET: 'dummy-google-secret',
 	ALLOWED_EMAILS: 'operator@example.com, renamed@example.com'
@@ -32,7 +33,13 @@ describe('Auth configuration and sign-in policy', () => {
 
 	it('accepts a verified, allowlisted email for initial Google provisioning', () => {
 		expect(validateGoogle('create-user', 'Renamed@Example.com', true)).toBeUndefined();
-		expect(auth.options.socialProviders.google.overrideUserInfoOnSignIn).toBe(true);
+		expect(auth.options.socialProviders?.google?.overrideUserInfoOnSignIn).toBe(true);
+	});
+
+	it('omits Google provider when Google auth is disabled', () => {
+		const passwordOnlyAuth = createAuth(null!, { enableGoogle: false });
+		expect(passwordOnlyAuth.options.socialProviders).toBeUndefined();
+		expect(passwordOnlyAuth.options.emailAndPassword.enabled).toBe(true);
 	});
 
 	it('rejects uninvited Google sign-up outside the admin allowlist', () => {

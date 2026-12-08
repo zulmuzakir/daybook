@@ -22,6 +22,8 @@
 		"db:migrate:local": "wrangler d1 migrations apply daybook-db --local",
 		"db:migrate:remote": "wrangler d1 migrations apply daybook-db --remote",
 		"db:seed:local": "node scripts/seed/local.ts",
+		"admin:create": "node scripts/admin/create.ts",
+		"admin:create:remote": "node scripts/admin/create.ts --remote",
 		"deploy": "pnpm build && wrangler deploy",
 		"template:build": "node scripts/import-template/build.ts",
 		"auth:schema": "auth generate --config src/lib/server/auth.ts --output src/lib/server/db/auth.schema.ts --yes",

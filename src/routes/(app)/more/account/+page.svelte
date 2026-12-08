@@ -270,21 +270,23 @@
 						{data.hasPassword ? m.account_method_active() : m.account_method_not_set()}
 					</span>
 				</div>
-				<div class="flex items-center justify-between gap-3 px-4 py-3">
-					<div class="min-w-0">
-						<p class="text-sm font-medium">{m.account_method_google()}</p>
-						<p class="truncate text-ui text-muted-foreground">{data.accountUser.email}</p>
+				{#if data.googleEnabled || data.hasGoogle}
+					<div class="flex items-center justify-between gap-3 px-4 py-3">
+						<div class="min-w-0">
+							<p class="text-sm font-medium">{m.account_method_google()}</p>
+							<p class="truncate text-ui text-muted-foreground">{data.accountUser.email}</p>
+						</div>
+						<span
+							class="shrink-0 text-ui font-semibold {data.hasGoogle
+								? 'text-status-done'
+								: 'text-muted-foreground'}"
+						>
+							{data.hasGoogle ? m.account_method_active() : m.account_method_not_set()}
+						</span>
 					</div>
-					<span
-						class="shrink-0 text-ui font-semibold {data.hasGoogle
-							? 'text-status-done'
-							: 'text-muted-foreground'}"
-					>
-						{data.hasGoogle ? m.account_method_active() : m.account_method_not_set()}
-					</span>
-				</div>
+				{/if}
 			</div>
-			{#if !data.hasGoogle}
+			{#if data.googleEnabled && !data.hasGoogle}
 				<p class="mt-3 text-ui leading-[18px] text-muted-foreground">
 					{m.account_link_google_hint()}
 				</p>
@@ -296,6 +298,9 @@
 				>
 					<GoogleButton disabled={linkingGoogle} label={m.account_link_google()} />
 				</form>
+			{/if}
+			{#if result?.action === 'linkGoogle' && result.failed}
+				<p role="alert" class="mt-2 text-ui text-status-overdue">{m.action_error_server()}</p>
 			{/if}
 		</section>
 

@@ -27,6 +27,7 @@ import {
 vi.mock('$app/env/private', () => ({
 	ORIGIN: 'https://crm.example',
 	BETTER_AUTH_SECRET: 'dummy-secret-for-auth-configuration-tests-32chars',
+	GOOGLE_AUTH_ENABLED: 'true',
 	GOOGLE_CLIENT_ID: 'dummy-google-client',
 	GOOGLE_CLIENT_SECRET: 'dummy-google-secret',
 	ALLOWED_EMAILS: 'adm1@example.com'

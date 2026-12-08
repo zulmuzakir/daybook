@@ -1,6 +1,7 @@
 import {
 	ORIGIN,
 	BETTER_AUTH_SECRET,
+	GOOGLE_AUTH_ENABLED,
 	GOOGLE_CLIENT_ID,
 	GOOGLE_CLIENT_SECRET,
 	ALLOWED_EMAILS
@@ -12,11 +13,17 @@ import { admin, username } from 'better-auth/plugins';
 import { sveltekitCookies } from 'better-auth/svelte-kit';
 import { getRequestEvent } from '$app/server';
 import { isAllowedEmail, parseAllowedEmails } from '#lib/server/allowed-emails.ts';
+import { isGoogleAuthEnabled } from '#lib/server/auth-config.ts';
 import { AUTH_BASE_PATH, USERNAME_PATTERN } from '#lib/server/auth-constants.ts';
 import { hashPassword, verifyPassword } from '#lib/server/password.ts';
 import type { Db } from '#lib/server/db/index.ts';
 
 const allowed = parseAllowedEmails(ALLOWED_EMAILS);
+export const googleAuthEnabled = isGoogleAuthEnabled({
+	enabled: GOOGLE_AUTH_ENABLED,
+	clientId: GOOGLE_CLIENT_ID,
+	clientSecret: GOOGLE_CLIENT_SECRET
+});
 
 export function resolveAuthBaseURL(origin: string) {
 	try {
@@ -34,7 +41,7 @@ export function resolveAuthBaseURL(origin: string) {
 	return origin;
 }
 
-export const createAuth = (db: Db) =>
+export const createAuth = (db: Db, { enableGoogle = googleAuthEnabled } = {}) =>
 	betterAuth({
 		baseURL: resolveAuthBaseURL(ORIGIN),
 		basePath: AUTH_BASE_PATH,
@@ -75,15 +82,19 @@ export const createAuth = (db: Db) =>
 				}
 			}
 		},
-		socialProviders: {
-			google: {
-				clientId: GOOGLE_CLIENT_ID,
-				clientSecret: GOOGLE_CLIENT_SECRET,
-				prompt: 'select_account',
-				// Keep Google profile info synced when signing in via OAuth.
-				overrideUserInfoOnSignIn: true
-			}
-		},
+		...(enableGoogle
+			? {
+					socialProviders: {
+						google: {
+							clientId: GOOGLE_CLIENT_ID,
+							clientSecret: GOOGLE_CLIENT_SECRET,
+							prompt: 'select_account',
+							// Keep Google profile info synced when signing in via OAuth.
+							overrideUserInfoOnSignIn: true
+						}
+					}
+				}
+			: {}),
 		databaseHooks: {
 			user: {
 				create: {
