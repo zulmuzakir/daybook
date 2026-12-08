@@ -1,6 +1,6 @@
 import { eq, getTableColumns, sql } from 'drizzle-orm';
 import { error } from '@sveltejs/kit';
-import { runBatch } from './batch.ts';
+import { hasUniqueConstraintError, runBatch } from './batch.ts';
 import { owned, type CrmScope } from './scope.ts';
 import { messageTemplate, product, setting } from '#lib/server/db/schema.ts';
 import { FOLLOW_UP_KINDS, type RuleSettings, type TemplateKind } from '#lib/domain/types.ts';
@@ -124,10 +124,20 @@ async function validateProduct(
 	return Object.keys(errors).length ? { ok: false, errors } : { ok: true };
 }
 
+const PRODUCT_NAME_CONFLICT_RE =
+	/UNIQUE constraint failed: (?:product\.owner_id|index ['"]product_owner_name_idx['"])/i;
+
 export async function createProduct(crm: CrmScope, input: ProductInput): Promise<ProductResult> {
 	const res = await validateProduct(crm, input);
 	if (!res.ok) return res;
-	await crm.db.insert(product).values({ ...input, ownerId: crm.ownerId });
+	try {
+		await crm.db.insert(product).values({ ...input, ownerId: crm.ownerId });
+	} catch (err) {
+		if (hasUniqueConstraintError(err, PRODUCT_NAME_CONFLICT_RE)) {
+			return { ok: false, errors: { name: 'duplicate' } };
+		}
+		throw err;
+	}
 	return { ok: true };
 }
 
@@ -139,11 +149,18 @@ export async function updateProduct(
 	await requireProduct(crm, id);
 	const res = await validateProduct(crm, input, id);
 	if (!res.ok) return res;
-	const [updated] = await crm.db
-		.update(product)
-		.set(input)
-		.where(owned(crm, product.ownerId, eq(product.id, id)))
-		.returning({ id: product.id });
-	if (!updated) error(404, 'Product not found');
+	try {
+		const [updated] = await crm.db
+			.update(product)
+			.set(input)
+			.where(owned(crm, product.ownerId, eq(product.id, id)))
+			.returning({ id: product.id });
+		if (!updated) error(404, 'Product not found');
+	} catch (err) {
+		if (hasUniqueConstraintError(err, PRODUCT_NAME_CONFLICT_RE)) {
+			return { ok: false, errors: { name: 'duplicate' } };
+		}
+		throw err;
+	}
 	return { ok: true };
 }

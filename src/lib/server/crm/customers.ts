@@ -17,7 +17,7 @@ import type {
 	CustomerStatus,
 	FollowUpKind
 } from '#lib/domain/types.ts';
-import { batchSafe, runBatch } from './batch.ts';
+import { batchSafe, hasUniqueConstraintError, runBatch } from './batch.ts';
 import { owned, type CrmScope } from './scope.ts';
 
 /** False only before the first import or customer: the queue shows how to get started instead. */
@@ -461,6 +461,9 @@ export interface CustomerInput {
 	notes: string | null;
 }
 
+const CUSTOMER_PHONE_CONFLICT_RE =
+	/UNIQUE constraint failed: (?:customer\.owner_id, customer\.phone|index ['"]customer_owner_phone_idx['"])/i;
+
 export async function createCustomer(
 	crm: CrmScope,
 	input: CustomerInput,
@@ -471,20 +474,28 @@ export async function createCustomer(
 	if (dup) return { duplicateOf: dup };
 	const id = crypto.randomUUID();
 	const fuId = crypto.randomUUID();
-	await runBatch(db, [
-		db.insert(customer).values({ id, ...input, ownerId, status: 'lead' }),
-		db.insert(followUp).values({
-			id: fuId,
-			ownerId,
-			customerId: id,
-			kind: 'lead',
-			dueDate: today,
-			attempt: 1
-		}),
-		db
-			.insert(activity)
-			.values({ ownerId, customerId: id, type: 'customer_created', userId: ownerId })
-	]);
+	try {
+		await runBatch(db, [
+			db.insert(customer).values({ id, ...input, ownerId, status: 'lead' }),
+			db.insert(followUp).values({
+				id: fuId,
+				ownerId,
+				customerId: id,
+				kind: 'lead',
+				dueDate: today,
+				attempt: 1
+			}),
+			db
+				.insert(activity)
+				.values({ ownerId, customerId: id, type: 'customer_created', userId: ownerId })
+		]);
+	} catch (err) {
+		if (hasUniqueConstraintError(err, CUSTOMER_PHONE_CONFLICT_RE)) {
+			const existing = await findByPhone(crm, input.phone);
+			if (existing) return { duplicateOf: existing };
+		}
+		throw err;
+	}
 	return { id };
 }
 
@@ -505,12 +516,20 @@ export async function updateCustomer(
 	await requireCustomer(crm, id);
 	const dup = await findByPhone(crm, input.phone, id);
 	if (dup) return { duplicateOf: dup };
-	const [updated] = await crm.db
-		.update(customer)
-		.set(input)
-		.where(owned(crm, customer.ownerId, eq(customer.id, id)))
-		.returning({ id: customer.id });
-	if (!updated) error(404);
+	try {
+		const [updated] = await crm.db
+			.update(customer)
+			.set(input)
+			.where(owned(crm, customer.ownerId, eq(customer.id, id)))
+			.returning({ id: customer.id });
+		if (!updated) error(404);
+	} catch (err) {
+		if (hasUniqueConstraintError(err, CUSTOMER_PHONE_CONFLICT_RE)) {
+			const existing = await findByPhone(crm, input.phone, id);
+			if (existing) return { duplicateOf: existing };
+		}
+		throw err;
+	}
 	return { ok: true };
 }
 

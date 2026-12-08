@@ -18,6 +18,14 @@ export async function runBatch(db: Db, stmts: readonly Stmt[]): Promise<unknown>
 /** The `n` of a batched `count(*)` query's single row. */
 export const countOf = (rows: { n: number }[]): number => rows[0]?.n ?? 0;
 
+/** Walks an error's cause chain to match a SQLite UNIQUE constraint failure. */
+export function hasUniqueConstraintError(error: unknown, pattern: RegExp): boolean {
+	for (let cause = error; cause instanceof Error; cause = cause.cause) {
+		if (pattern.test(cause.message)) return true;
+	}
+	return false;
+}
+
 /**
  * Selected fields that survive `db.batch`. D1 batch results are objects keyed by column name, so in
  * a join two columns with the same name (`customer.id`, `follow_up.id`) collapse into one and

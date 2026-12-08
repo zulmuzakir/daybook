@@ -5,6 +5,7 @@ import { getDb, type Db } from '#lib/server/db/index.ts';
 import type { QueueRowItem } from '#lib/queue.ts';
 import { addDays, todayIso } from '#lib/domain/dates.ts';
 import {
+	IMPORT_MAX_ROWS,
 	mapCustomerSheet,
 	TEMPLATE_HEADERS,
 	toImportSubmission
@@ -26,6 +27,7 @@ import {
 	actions as importActions,
 	load as importPreview
 } from '../../../routes/(app)/import/+page.server.ts';
+import { actions as deleteAccountActions } from '../../../routes/(app)/more/delete/+page.server.ts';
 import { GET as picker } from '../../../routes/(app)/orders/new/customers/+server.ts';
 import {
 	actions as orderActions,
@@ -47,7 +49,7 @@ import {
 	updateRules
 } from './settings.ts';
 import { getInsights } from './insights.ts';
-import { markSent, queueCount, recordOutcome, snooze } from './follow-ups.ts';
+import { markSent, queueCount, recordOutcome, schedule, snooze } from './follow-ups.ts';
 import type { CrmScope } from './scope.ts';
 
 let platform: PlatformProxy<{ DB: D1Database }> | undefined;
@@ -1213,6 +1215,212 @@ describe('private CRM on D1', () => {
 			lastOrder: { orderDate: today },
 			openFollowUp: { kind: 'reorder', dueDate: addDays(today, 5) },
 			orders: [{ orderDate: today }, { orderDate: confirmedDate }]
+		});
+	});
+
+	it('rejects concurrent follow-up writes with 409 and handles unique write races cleanly', async () => {
+		const crm = await account('race-guard');
+		const target = await addCustomer(crm, customerInput, today);
+		const onFirstBatch = (runBefore: () => Promise<void>): CrmScope['db'] => {
+			let intercepted = false;
+			return getDb(
+				new Proxy(d1, {
+					get(binding, key) {
+						if (key === 'batch') {
+							return async (statements: D1PreparedStatement[]) => {
+								if (!intercepted) {
+									intercepted = true;
+									await runBefore();
+								}
+								return binding.batch(statements);
+							};
+						}
+						const value = Reflect.get(binding, key);
+						return typeof value === 'function' ? value.bind(binding) : value;
+					}
+				})
+			);
+		};
+		const onInsertProduct = (runBefore: () => Promise<void>): CrmScope['db'] => {
+			let intercepted = false;
+			return getDb(
+				new Proxy(d1, {
+					get(binding, key) {
+						if (key === 'prepare') {
+							return (query: string) => {
+								const stmt = binding.prepare(query);
+								if (intercepted || !/^insert into [`"]?product[`"]?/i.test(query)) return stmt;
+								return new Proxy(stmt, {
+									get(t, prop) {
+										const v = Reflect.get(t, prop, t);
+										if (prop === 'bind') {
+											return (...args: unknown[]) => {
+												const bound = (v as (...a: unknown[]) => D1PreparedStatement).apply(
+													t,
+													args
+												);
+												return new Proxy(bound, {
+													get(bt, bProp) {
+														const bv = Reflect.get(bt, bProp, bt);
+														if (
+															bProp === 'run' ||
+															bProp === 'all' ||
+															bProp === 'first' ||
+															bProp === 'raw'
+														) {
+															return async (...rArgs: unknown[]) => {
+																if (!intercepted) {
+																	intercepted = true;
+																	await runBefore();
+																}
+																return (bv as (...a: unknown[]) => Promise<unknown>).apply(
+																	bt,
+																	rArgs
+																);
+															};
+														}
+														return typeof bv === 'function' ? bv.bind(bt) : bv;
+													}
+												});
+											};
+										}
+										return typeof v === 'function' ? v.bind(t) : v;
+									}
+								});
+							};
+						}
+						const value = Reflect.get(binding, key);
+						return typeof value === 'function' ? value.bind(binding) : value;
+					}
+				})
+			);
+		};
+
+		// Closing via a concurrent order makes recordOutcome('not_interested') and snooze return 409.
+		const racedOutcomeDb = onFirstBatch(async () => {
+			await createOrder(crm, {
+				...orderInput,
+				orderDate: today,
+				customerId: target.id,
+				productId: `default:${crm.ownerId}`
+			});
+		});
+		await expect(
+			recordOutcome(
+				{ ...crm, db: racedOutcomeDb },
+				target.followUpId,
+				{ outcome: 'not_interested', nextDate: null, note: 'too late' },
+				today
+			)
+		).rejects.toMatchObject({ status: 409 });
+
+		const afterOrder = await getCustomerDetail(crm, target.id);
+		expect(afterOrder?.customer.status).toBe('active');
+		expect(afterOrder?.openFollowUp?.kind).toBe('reorder');
+		expect(afterOrder?.activities.some((a) => a.type === 'outcome')).toBe(false);
+
+		const openId = afterOrder!.openFollowUp!.id;
+		const racedSnoozeDb = onFirstBatch(async () => {
+			await recordOutcome(crm, openId, { outcome: 'no_reply', nextDate: null, note: null }, today);
+		});
+		await expect(
+			snooze({ ...crm, db: racedSnoozeDb }, openId, addDays(today, 4), today)
+		).rejects.toMatchObject({ status: 409 });
+		expect(
+			(await getCustomerDetail(crm, target.id))?.activities.some((a) => a.type === 'snooze')
+		).toBe(false);
+
+		// Concurrent schedule returns { ok: false, status: 409 } instead of throwing UNIQUE 500.
+		const unscheduled = await addCustomer(crm, { ...customerInput, phone: '628123456790' }, today);
+		await d1
+			.prepare('DELETE FROM follow_up WHERE owner_id = ? AND id = ?')
+			.bind(crm.ownerId, unscheduled.followUpId)
+			.run();
+		const racedScheduleDb = onFirstBatch(async () => {
+			await schedule(crm, unscheduled.id, addDays(today, 2), today);
+		});
+		expect(
+			await schedule({ ...crm, db: racedScheduleDb }, unscheduled.id, addDays(today, 5), today)
+		).toEqual({ ok: false, status: 409, errors: {} });
+
+		// Concurrent customer phone and product name inserts return duplicate results, not 500.
+		const dupPhone = '628123456791';
+		let winnerId = '';
+		const racedCustDb = onFirstBatch(async () => {
+			const res = await createCustomer(crm, { ...customerInput, phone: dupPhone }, today);
+			if ('id' in res) winnerId = res.id;
+		});
+		expect(
+			await createCustomer(
+				{ ...crm, db: racedCustDb },
+				{ ...customerInput, phone: dupPhone },
+				today
+			)
+		).toEqual({ duplicateOf: { id: winnerId, name: customerInput.name } });
+
+		const racedProdDb = onInsertProduct(async () => {
+			await createProduct(crm, { ...productInput, name: 'Concurrent Pack' });
+		});
+		expect(
+			await createProduct({ ...crm, db: racedProdDb }, { ...productInput, name: 'concurrent pack' })
+		).toEqual({ ok: false, errors: { name: 'duplicate' } });
+	}, 15_000);
+
+	it('imports IMPORT_MAX_ROWS (2,000) customers in one atomic batch', async () => {
+		const crm = await account('import-max-rows');
+		const rows = Array.from({ length: IMPORT_MAX_ROWS }, (_, i) => [
+			`Customer ${i}`,
+			`0812${String(10000000 + i)}`,
+			null,
+			10,
+			1,
+			today,
+			'Closing / Order'
+		]);
+		const { form } = await importWorkbook(crm, rows);
+		const stats = newDbStats();
+		const observed = { ...crm, db: getDb(instrumentD1(d1, stats)) };
+		expect(await invoke(importActions.default, observed, form)).toMatchObject({
+			ok: true,
+			imported: IMPORT_MAX_ROWS
+		});
+		expect(stats.trips).toBe(2);
+		expect(
+			await d1
+				.prepare('SELECT count(*) AS n FROM customer WHERE owner_id = ?')
+				.bind(crm.ownerId)
+				.first('n')
+		).toBe(IMPORT_MAX_ROWS);
+	}, 30_000);
+
+	it('deletes the signed-in account on confirmation while isolating other accounts', async () => {
+		const victim = await account('delete-victim');
+		const survivor = await account('delete-survivor');
+		await addCustomer(victim, customerInput, today);
+		await createOrder(victim, {
+			...orderInput,
+			orderDate: today,
+			customerId: (await findByPhone(victim, phone))!.id,
+			productId: `default:${victim.ownerId}`
+		});
+		const kept = await addCustomer(survivor, customerInput, today);
+
+		expect(
+			await invoke(deleteAccountActions.delete, victim, { fields: { confirm: 'WRONG' } })
+		).toMatchObject({ status: 400, data: { invalid: true } });
+
+		await expect(
+			invoke(deleteAccountActions.delete, victim, { fields: { confirm: 'DELETE' } })
+		).rejects.toMatchObject({ status: 303, location: '/login' });
+
+		expect(
+			await d1
+				.prepare('SELECT count(*) AS n FROM "user" WHERE id = ?')
+				.bind(victim.ownerId)
+				.first('n')
+		).toBe(0);
+		expect(await getCustomerDetail(survivor, kept.id)).toMatchObject({
+			customer: { name: customerInput.name }
 		});
 	});
 });

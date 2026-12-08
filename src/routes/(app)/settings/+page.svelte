@@ -68,6 +68,10 @@
 	// Product create dialog
 	let productDialogOpen = $state(false);
 	const createErrors = $derived(errorsFor('createProduct'));
+	const productActive = $derived.by(() => {
+		const map = $state(Object.fromEntries(data.products.map((p) => [p.id, p.active])));
+		return map;
+	});
 
 	// Rules
 	// Seeded from the server; a new load (after a save, or data changed elsewhere) replaces the copy.
@@ -112,7 +116,14 @@
 
 	// One shared pending flag per form group; every submit carries the current values. A success
 	// must not reset the <form>: hydrated inputs have no default value, so a reset would blank them.
-	const productAction = new FormAction(({ update }) => update({ reset: false }));
+	const productAction = new FormAction(async ({ result, update }) => {
+		await update({ reset: false });
+		if (result.type === 'failure' && result.data?.productId && result.data?.errors?.active) {
+			const id = String(result.data.productId);
+			const serverActive = data.products.find((p) => p.id === id)?.active;
+			if (serverActive !== undefined) productActive[id] = serverActive;
+		}
+	});
 	const rulesAction = new FormAction(({ update }) => update({ reset: false }));
 	const templatesAction = new FormAction(({ update }) => update({ reset: false }));
 
@@ -245,7 +256,11 @@
 										{m.settings_product_active_hint()}
 									</p>
 								</div>
-								<Switch id={`product-${p.id}-active`} name="active" checked={p.active} />
+								<Switch
+									id={`product-${p.id}-active`}
+									name="active"
+									bind:checked={productActive[p.id]}
+								/>
 							</div>
 							<FieldError message={errs.active} />
 

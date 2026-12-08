@@ -207,7 +207,7 @@
 					</text>
 				{/if}
 
-				{#each steps as s (s.iso + s.day)}
+				{#each steps as s, i (`${s.iso}-${i}`)}
 					<circle
 						cx={X(s.day)}
 						cy={Y(s.after)}

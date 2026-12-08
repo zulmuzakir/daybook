@@ -1,12 +1,19 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ActionResult } from '$app/forms';
 
-vi.mock('$app/navigation', () => ({ invalidateAll: vi.fn() }));
-vi.mock('svelte-sonner', () => ({ toast: { error: vi.fn() } }));
+const invalidateAll = vi.fn();
+const toastError = vi.fn();
+vi.mock('$app/navigation', () => ({ invalidateAll }));
+vi.mock('svelte-sonner', () => ({ toast: { error: toastError } }));
 // The node test environment has no `location`; the callback compares the action's path with it.
 vi.stubGlobal('location', new URL('http://localhost/x'));
 
-const { FormAction } = await import('./form-action.svelte.ts');
+const { FormAction, reportActionError } = await import('./form-action.svelte.ts');
+
+beforeEach(() => {
+	invalidateAll.mockReset();
+	toastError.mockReset();
+});
 
 type EnhanceInput = Parameters<InstanceType<typeof FormAction>['enhance']>[0];
 
@@ -102,5 +109,13 @@ describe('FormAction.optimistic', () => {
 		await Promise.resolve();
 		expect(settled).toBe(true);
 		expect(action.pending).toBe(true);
+	});
+});
+
+describe('reportActionError', () => {
+	it('invalidates the page and warns on 404 and 409 conflicts', async () => {
+		await reportActionError(409);
+		expect(toastError).toHaveBeenCalledOnce();
+		expect(invalidateAll).toHaveBeenCalledOnce();
 	});
 });

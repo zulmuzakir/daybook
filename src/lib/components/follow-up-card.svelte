@@ -16,7 +16,7 @@
 	import { addDays, formatDate } from '#lib/domain/dates.ts';
 	import { supplyStatus } from '#lib/domain/follow-up.ts';
 	import { formatPhone } from '#lib/domain/phone.ts';
-	import { customerStatusLabel } from '#lib/labels.ts';
+	import { customerStatusLabel, fieldError } from '#lib/labels.ts';
 	import type { ManualOutcome, RuleSettings } from '#lib/domain/types.ts';
 	import { toTemplate } from '#lib/domain/template.ts';
 	import { firstName } from '#lib/format.ts';
@@ -108,7 +108,14 @@
 		}
 	);
 	const saveTemplate = new FormAction(async ({ result, update }) => {
-		if (result.type === 'success') toast.success(m.toast_template_saved());
+		templateConfirm = false;
+		if (result.type === 'success') {
+			toast.success(m.toast_template_saved());
+		} else if (result.type === 'failure') {
+			const errs = result.data?.errors as Record<string, string> | undefined;
+			toast.error(fieldError('body', errs?.body) ?? m.action_error_server());
+			return;
+		}
 		await update({ reset: false });
 	});
 
