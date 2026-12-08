@@ -15,11 +15,17 @@
 		errors?: Record<string, string>;
 	} = $props();
 
+	let showErrors = $derived.by(() => {
+		void open;
+		return false;
+	});
+
 	const save = new FormAction(async ({ result, update }) => {
 		// No reset: hydrated inputs have no default value, so a reset would blank the fields while the
 		// dialog closes. The content unmounts on close and reopens with fresh defaults.
 		await update({ reset: false });
 		if (result.type === 'success') open = false;
+		else if (result.type === 'failure') showErrors = true;
 	});
 </script>
 
@@ -30,7 +36,7 @@
 		action="?/createProduct"
 		use:enhance={save.enhance}
 	>
-		<SettingsProductFields idPrefix="product-new" {errors} />
+		<SettingsProductFields idPrefix="product-new" errors={showErrors ? errors : {}} />
 	</form>
 
 	{#snippet footer()}
