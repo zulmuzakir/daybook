@@ -3,6 +3,8 @@
 	import { page } from '$app/state';
 	import { userPrefersMode } from 'mode-watcher';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import KeyRound from '@lucide/svelte/icons/key-round';
+	import ShieldCheck from '@lucide/svelte/icons/shield-check';
 	import {
 		applyTheme,
 		localeName,
@@ -22,7 +24,13 @@
 	import { cn } from '#lib/utils.js';
 	import DeleteAccountDialog from './delete-dialog.svelte';
 
-	const user = $derived((page.data as { user: { name: string; email: string } }).user);
+	const user = $derived(
+		(
+			page.data as {
+				user: { name: string; email: string; username?: string | null; role?: string };
+			}
+		).user
+	);
 
 	let deleteOpen = $state(false);
 
@@ -44,9 +52,38 @@
 			<InitialsAvatar name={user.name} size={44} class="text-base font-bold" />
 			<div class="min-w-0">
 				<p class="truncate text-[17px] leading-[22px] font-semibold">{firstName(user.name)}</p>
-				<p class="truncate text-[13.5px] leading-[18px] text-muted-foreground">{user.email}</p>
+				<p class="truncate text-[13.5px] leading-[18px] text-muted-foreground">
+					{user.username ? `@${user.username} · ${user.email}` : user.email}
+				</p>
 			</div>
 		</div>
+
+		{@render band()}
+		<a
+			href={resolve('/(app)/more/account')}
+			class={cn(
+				row,
+				'h-14 text-[15px] outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+				user.role !== 'admin' && 'border-b-0'
+			)}
+		>
+			<KeyRound class="size-5 text-muted-foreground" aria-hidden="true" />
+			<span class="flex-1 leading-[18px]">{m.nav_account()}</span>
+			<ChevronRight class="size-4 opacity-70" aria-hidden="true" />
+		</a>
+		{#if user.role === 'admin'}
+			<a
+				href={resolve('/(app)/admin')}
+				class={cn(
+					row,
+					'h-14 border-b-0 text-[15px] outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset'
+				)}
+			>
+				<ShieldCheck class="size-5 text-muted-foreground" aria-hidden="true" />
+				<span class="flex-1 leading-[18px]">{m.nav_admin()}</span>
+				<ChevronRight class="size-4 opacity-70" aria-hidden="true" />
+			</a>
+		{/if}
 
 		{@render band()}
 		{#each moreItems as item (item.href)}

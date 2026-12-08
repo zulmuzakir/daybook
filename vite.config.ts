@@ -2,9 +2,28 @@ import tailwindcss from '@tailwindcss/vite';
 import adapter from '@sveltejs/adapter-cloudflare';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { paraglideVitePlugin } from '@inlang/paraglide-js';
+import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
 
+function resolveDevPort(): number {
+	const env = loadEnv(
+		process.env.NODE_ENV === 'production' ? 'production' : 'development',
+		process.cwd(),
+		''
+	);
+	const explicit = Number(process.env.PORT || env.PORT);
+	if (Number.isInteger(explicit) && explicit > 0) return explicit;
+	try {
+		const fromOrigin = Number(new URL(process.env.ORIGIN || env.ORIGIN || '').port);
+		if (Number.isInteger(fromOrigin) && fromOrigin > 0) return fromOrigin;
+	} catch {
+		// Fall back to Vite's default port when ORIGIN is unset or invalid.
+	}
+	return 5173;
+}
+
 export default defineConfig({
+	server: { port: resolveDevPort() },
 	optimizeDeps: { include: ['read-excel-file/browser'] },
 	plugins: [
 		tailwindcss(),

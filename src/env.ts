@@ -17,6 +17,7 @@ export const variables = defineEnvVars({
 			'Google OAuth client secret. See https://www.better-auth.com/docs/authentication/google'
 	},
 	ALLOWED_EMAILS: {
-		description: 'Comma-separated Google account emails allowed to sign in (case-insensitive).'
+		description:
+			'Comma-separated bootstrap and recovery admin Google emails (case-insensitive). Normal users are managed in D1 via /admin.'
 	}
 });

@@ -2,17 +2,27 @@ import * as v from 'valibot';
 import { isIsoDate } from '#lib/domain/dates.ts';
 import { normalizePhone } from '#lib/domain/phone.ts';
 
-export type ErrorCode = 'required' | 'invalid' | 'too_long' | 'out_of_range' | 'duplicate';
+export type ErrorCode =
+	| 'required'
+	| 'invalid'
+	| 'too_short'
+	| 'too_long'
+	| 'out_of_range'
+	| 'duplicate'
+	| 'mismatch'
+	| 'wrong_password';
 
 export type ParseResult<T> =
 	| { ok: true; data: T }
 	| { ok: false; errors: Record<string, string>; values: Record<string, string> };
 
 function codeFor(issue: v.BaseIssue<unknown>): ErrorCode {
+	if (issue.message === 'mismatch') return 'mismatch';
 	switch (issue.type) {
 		case 'non_empty':
-		case 'min_length':
 			return 'required';
+		case 'min_length':
+			return (issue as { requirement?: number }).requirement === 1 ? 'required' : 'too_short';
 		case 'max_length':
 			return 'too_long';
 		case 'min_value':
@@ -24,7 +34,8 @@ function codeFor(issue: v.BaseIssue<unknown>): ErrorCode {
 
 export function parseForm<T>(
 	formData: FormData,
-	schema: v.GenericSchema<unknown, T>
+	schema: v.GenericSchema<unknown, T>,
+	options?: { redact?: readonly string[] }
 ): ParseResult<T> {
 	const raw = Object.fromEntries(formData);
 	const res = v.safeParse(schema, raw);
@@ -34,8 +45,11 @@ export function parseForm<T>(
 		const key = issue.path?.map((p) => String(p.key)).join('.') || '_';
 		errors[key] ??= codeFor(issue);
 	}
+	const redacted = new Set(options?.redact ?? []);
 	const values: Record<string, string> = {};
-	for (const [k, val] of Object.entries(raw)) if (typeof val === 'string') values[k] = val;
+	for (const [k, val] of Object.entries(raw)) {
+		if (typeof val === 'string' && !redacted.has(k)) values[k] = val;
+	}
 	return { ok: false, errors, values };
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { auth } from './auth.ts';
+import { auth, resolveAuthBaseURL } from './auth.ts';
 
 vi.mock('$app/env/private', () => ({
 	ORIGIN: 'https://crm.example',
@@ -11,28 +11,62 @@ vi.mock('$app/env/private', () => ({
 
 const validateUserInfo = auth.options.user.validateUserInfo;
 
-function validateGoogleEmail(email: string, emailVerified: boolean) {
+function validateGoogle(
+	action: 'create-user' | 'sign-in' | 'link-account',
+	email: string,
+	emailVerified: boolean
+) {
 	return validateUserInfo({
 		user: { email, emailVerified },
-		source: { action: 'sign-in', method: 'oauth', oauth: { providerId: 'google' } }
+		source: { action, method: 'oauth', oauth: { providerId: 'google' } }
 	});
 }
 
-describe('Google sign-in policy', () => {
-	it('disables automatic linking by email', () => {
+describe('Auth configuration and sign-in policy', () => {
+	it('disables automatic linking by email and public credential sign-up', () => {
 		expect(auth.options.account.accountLinking.disableImplicitLinking).toBe(true);
+		expect(auth.options.emailAndPassword.enabled).toBe(true);
+		expect(auth.options.emailAndPassword.disableSignUp).toBe(true);
+		expect(auth.options.session.expiresIn).toBe(60 * 60 * 24 * 30);
 	});
 
-	it('accepts a verified, allowlisted email and refreshes it on browser sign-in', () => {
-		expect(validateGoogleEmail('Renamed@Example.com', true)).toBeUndefined();
+	it('accepts a verified, allowlisted email for initial Google provisioning', () => {
+		expect(validateGoogle('create-user', 'Renamed@Example.com', true)).toBeUndefined();
 		expect(auth.options.socialProviders.google.overrideUserInfoOnSignIn).toBe(true);
 	});
 
-	it('rejects a returning user if the current email is outside the allowlist', () => {
-		expect(validateGoogleEmail('elsewhere@example.com', true)).toEqual({ error: 'not_allowed' });
+	it('rejects uninvited Google sign-up outside the admin allowlist', () => {
+		expect(validateGoogle('create-user', 'elsewhere@example.com', true)).toEqual({
+			error: 'not_allowed'
+		});
 	});
 
-	it('requires verification even for an allowlisted email', () => {
-		expect(validateGoogleEmail('operator@example.com', false)).toEqual({ error: 'not_allowed' });
+	it('allows verified Google sign-in and account linking for existing admin-created users', () => {
+		expect(validateGoogle('sign-in', 'cs1@example.com', true)).toBeUndefined();
+		expect(validateGoogle('link-account', 'cs1@example.com', true)).toBeUndefined();
+	});
+
+	it('allows dynamic localhost ports locally while locking production to ORIGIN', () => {
+		expect(resolveAuthBaseURL('http://localhost:5173')).toEqual({
+			allowedHosts: ['localhost:*', '127.0.0.1:*'],
+			protocol: 'http',
+			fallback: 'http://localhost:5173'
+		});
+		expect(resolveAuthBaseURL('https://daybook.example.com')).toBe('https://daybook.example.com');
+	});
+
+	it('allows admin-initiated user creation and requires verified Google emails', () => {
+		expect(
+			validateUserInfo({
+				user: { email: 'cs1@example.com', emailVerified: false },
+				source: { action: 'create-user', method: 'admin' }
+			})
+		).toBeUndefined();
+		expect(validateGoogle('create-user', 'operator@example.com', false)).toEqual({
+			error: 'not_allowed'
+		});
+		expect(validateGoogle('sign-in', 'operator@example.com', false)).toEqual({
+			error: 'not_allowed'
+		});
 	});
 });

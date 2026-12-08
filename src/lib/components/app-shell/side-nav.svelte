@@ -8,8 +8,13 @@
 	import UserMenu from './user-menu.svelte';
 	import { badgeCount, isActive, primaryNav, secondaryNav, type NavItem } from './nav-items.js';
 
-	let { queueCount, user }: { queueCount: number; user: { name: string; email: string } } =
-		$props();
+	let {
+		queueCount,
+		user
+	}: {
+		queueCount: number;
+		user: { name: string; email: string; username?: string | null; role?: string };
+	} = $props();
 </script>
 
 <!-- Tablet (md): an 84px rail, label under the icon, active item as a 56×32 pill behind the icon.

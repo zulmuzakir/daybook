@@ -5,9 +5,15 @@ import { requireCrm } from '#lib/server/crm/scope.ts';
 
 export const load: LayoutServerLoad = async ({ locals }) => {
 	const crm = requireCrm(locals);
-	const { name, email, image } = locals.user!;
+	const { name, email, username, role, image } = locals.user!;
 	return {
-		user: { name, email, image: image ?? undefined },
+		user: {
+			name,
+			email,
+			username: username ?? null,
+			role: role === 'admin' ? ('admin' as const) : ('user' as const),
+			image: image ?? undefined
+		},
 		queueCount: await queueCount(crm, todayIso())
 	};
 };

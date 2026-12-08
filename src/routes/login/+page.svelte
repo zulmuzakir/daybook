@@ -1,26 +1,71 @@
 <script lang="ts">
+	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import { localeName } from '#lib/components/app-shell/preference-items.svelte';
+	import BusyLabel from '#lib/components/busy-label.svelte';
+	import FieldError from '#lib/components/field-error.svelte';
 	import GoogleButton from '#lib/components/google-button.svelte';
+	import PasswordInput from '#lib/components/password-input.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
+	import { Separator } from '#lib/components/ui/separator/index.js';
 	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
+	import { FormAction, reportActionError } from '#lib/form-action.svelte.ts';
+	import { fieldError } from '#lib/labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale, locales, setLocale } from '#lib/paraglide/runtime.js';
+	import { fieldLabel, fieldStack } from '#lib/styles.ts';
 	import { cn } from '#lib/utils.js';
 	import type { PageProps } from './$types';
 
 	let { form }: PageProps = $props();
 
-	// The action redirects to Google; block a second submit while that page loads.
-	let signingIn = $state(false);
+	type LoginForm = {
+		action?: 'password' | 'google';
+		errors?: Record<string, string>;
+		values?: Record<string, string>;
+		invalidCredentials?: boolean;
+		banned?: boolean;
+		failed?: boolean;
+	};
+	const result = $derived(form as LoginForm | null | undefined);
 
-	const error = $derived(
-		page.url.searchParams.get('error') === 'not_allowed'
-			? m.login_not_allowed()
-			: page.url.searchParams.has('error') || form?.failed
-				? m.login_failed()
-				: null
-	);
+	// The Google action redirects externally; block a second submit while that page loads.
+	let signingIn = $state(false);
+	let statusError = $state<string | null>(null);
+
+	const loginAction = new FormAction(undefined, {
+		onError: async (status) => {
+			if (status === 429) {
+				statusError = m.login_rate_limited();
+				return;
+			}
+			if (status === 503) {
+				statusError = m.login_unavailable();
+				return;
+			}
+			await reportActionError(status);
+		}
+	});
+
+	let identifier = $derived(result?.values?.identifier ?? '');
+	let password = $state('');
+
+	const fieldErrors = $derived(result?.action === 'password' && result.errors ? result.errors : {});
+
+	const error = $derived.by(() => {
+		if (statusError) return statusError;
+		const urlError = page.url.searchParams.get('error');
+		if (urlError === 'not_allowed') return m.login_not_allowed();
+		if (urlError === 'banned' || urlError === 'BANNED_USER' || result?.banned) {
+			return m.login_banned();
+		}
+		if (result?.invalidCredentials) return m.login_invalid_credentials();
+		if (page.url.searchParams.has('error') || result?.failed) return m.login_failed();
+		return null;
+	});
 
 	// The brand gradient behind the hero (desktop), the whole page (tablet) and the top half (phone).
 	const HERO =
@@ -75,7 +120,7 @@
 	</div>
 {/snippet}
 
-{#snippet signIn()}
+{#snippet signIn(idPrefix: string)}
 	<div class="flex flex-col gap-5">
 		<div>
 			<h1 class="text-[26px] leading-8 font-bold tracking-[-0.02em]">{m.login_title()}</h1>
@@ -87,8 +132,66 @@
 				<p class="text-sm leading-5 text-alert-foreground">{error}</p>
 			</div>
 		{/if}
+		<form
+			method="post"
+			action="?/password"
+			use:enhance={loginAction.enhance}
+			onsubmit={() => (statusError = null)}
+			class="flex flex-col gap-4"
+		>
+			<div class={fieldStack}>
+				<Label for="{idPrefix}-identifier" class={fieldLabel}>{m.login_identifier()}</Label>
+				<Input
+					id="{idPrefix}-identifier"
+					name="identifier"
+					bind:value={identifier}
+					placeholder={m.login_identifier_placeholder()}
+					autocomplete="username"
+					autocapitalize="none"
+					spellcheck="false"
+					required
+					aria-invalid={fieldErrors.identifier ? 'true' : undefined}
+					aria-describedby={fieldErrors.identifier ? `${idPrefix}-identifier-error` : undefined}
+					class="text-base desk:h-10 desk:text-[15px]"
+				/>
+				<FieldError
+					id="{idPrefix}-identifier-error"
+					message={fieldError('identifier', fieldErrors.identifier)}
+				/>
+			</div>
+			<div class={fieldStack}>
+				<Label for="{idPrefix}-password" class={fieldLabel}>{m.login_password()}</Label>
+				<PasswordInput
+					id="{idPrefix}-password"
+					name="password"
+					bind:value={password}
+					autocomplete="current-password"
+					required
+					aria-invalid={fieldErrors.password ? 'true' : undefined}
+					aria-describedby={fieldErrors.password ? `${idPrefix}-password-error` : undefined}
+				/>
+				<FieldError
+					id="{idPrefix}-password-error"
+					message={fieldError('password', fieldErrors.password)}
+				/>
+			</div>
+			<Button
+				type="submit"
+				size="lg"
+				disabled={loginAction.pending || signingIn}
+				aria-busy={loginAction.pending}
+				class="w-full"
+			>
+				<BusyLabel busy={loginAction.pending}>{m.login_submit()}</BusyLabel>
+			</Button>
+		</form>
+		<div class="flex items-center gap-3 text-ui text-muted-foreground">
+			<Separator class="flex-1" />
+			<span>{m.login_or()}</span>
+			<Separator class="flex-1" />
+		</div>
 		<form method="post" action="?/google" onsubmit={() => (signingIn = true)}>
-			<GoogleButton disabled={signingIn} label={m.login_google()} />
+			<GoogleButton disabled={signingIn || loginAction.pending} label={m.login_google()} />
 		</form>
 		<p class="text-[13px] leading-[19px] text-muted-foreground">{m.login_footnote()}</p>
 	</div>
@@ -111,7 +214,7 @@
 			{@render language(true)}
 		</section>
 		<section class="flex items-center justify-center px-10">
-			<div class="w-full max-w-[380px]">{@render signIn()}</div>
+			<div class="w-full max-w-[380px]">{@render signIn('desk')}</div>
 		</section>
 	</div>
 
@@ -129,7 +232,7 @@
 		<div
 			class="w-full max-w-[460px] rounded-[12px] bg-card p-9 text-foreground shadow-[0_20px_50px_rgb(0_0_0/0.25)]"
 		>
-			{@render signIn()}
+			{@render signIn('tab')}
 		</div>
 		{@render language(true)}
 	</div>
@@ -144,7 +247,7 @@
 		<section
 			class="-mt-4 flex flex-col gap-5 rounded-t-[16px] bg-card px-5 pt-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))]"
 		>
-			{@render signIn()}
+			{@render signIn('mob')}
 			{@render language(false, 'justify-center')}
 		</section>
 	</div>

@@ -13,7 +13,9 @@
 
 	const tabs = primaryNav.slice(0, 3);
 	const moreActive = $derived(
-		['/more', '/insights', '/import', '/settings'].some((h) => isActive(page.url.pathname, h))
+		['/more', '/admin', '/insights', '/import', '/settings'].some((h) =>
+			isActive(page.url.pathname, h)
+		)
 	);
 
 	const slotClass =

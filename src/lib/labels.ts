@@ -55,8 +55,15 @@ export function fieldError(field: ErrorField, code: string | undefined): string 
 		if (field === 'scheduleDate') return m.error_date_from_today();
 		if (field === 'orderDate') return m.error_order_date_future();
 	}
+	if (code === 'too_short') {
+		if (field === 'username') return m.error_username_short();
+		if (field === 'password' || field === 'newPassword') return m.error_password_short();
+		return m.error_too_short();
+	}
 	if (code === 'invalid') {
 		if (field === 'phone') return m.error_phone_invalid();
+		if (field === 'username') return m.error_username_invalid();
+		if (field === 'email') return m.error_email_invalid();
 		if (field.endsWith('Date')) return m.error_date_invalid();
 	}
 	switch (code) {
@@ -66,6 +73,10 @@ export function fieldError(field: ErrorField, code: string | undefined): string 
 			return m.error_too_long();
 		case 'duplicate':
 			return m.error_duplicate();
+		case 'mismatch':
+			return m.error_password_mismatch();
+		case 'wrong_password':
+			return m.error_wrong_password();
 		case 'last_active':
 			return m.error_last_active();
 		case 'out_of_range':
