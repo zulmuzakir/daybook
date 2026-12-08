@@ -21,6 +21,7 @@ jobs:
       # validated by `pnpm build` but never inlined into the bundle or used to sign anything.
       ORIGIN: http://localhost:5173
       BETTER_AUTH_SECRET: ci-build-placeholder-not-a-secret
+      GOOGLE_AUTH_ENABLED: 'false'
       GOOGLE_CLIENT_ID: ci-build-placeholder
       GOOGLE_CLIENT_SECRET: ci-build-placeholder
       ALLOWED_EMAILS: ci@example.com
@@ -48,6 +49,7 @@ jobs:
       # Same placeholders as the verify job: `pnpm build` validates them, nothing inlines them.
       ORIGIN: http://localhost:5173
       BETTER_AUTH_SECRET: ci-build-placeholder-not-a-secret
+      GOOGLE_AUTH_ENABLED: 'false'
       GOOGLE_CLIENT_ID: ci-build-placeholder
       GOOGLE_CLIENT_SECRET: ci-build-placeholder
       ALLOWED_EMAILS: ci@example.com

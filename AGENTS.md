@@ -23,7 +23,7 @@ flowchart LR
   For CRM code, use `requireCrm(locals)`. The hook derives the scope from the accepted session's immutable `user.id`. All CRM reads and mutations are owner-scoped; the allowlist only grants sign-in, not shared access. Authenticated app responses are `private, no-store`.
 - **Auth gating is centralized in the hook.** Only `/api/auth/*`, route id `/login` and route id `/health` are public. Everything else redirects to `/login` when there is no session. A session only counts if its email passes `isAllowedEmail()` (`src/lib/server/allowed-emails.ts`); a valid Google session whose email is not allowed is sent to `/login?error=not_allowed`. `(app)/+layout.server.ts` relies on this and uses `locals.user!`. If you add a public route, update `isPublic` in the hook.
 - **Bindings:** read them with `import { env } from 'cloudflare:workers'`, not `event.platform`. Secrets come from `$app/env/private` and are declared in `src/env.ts` with `defineEnvVars`. When you add a new env var, declare it there and in `.env.example`.
-- **Auth:** `src/lib/server/auth.ts` defines `createAuth(db)`, which wires better-auth (`better-auth/minimal`) with the drizzle sqlite adapter and Google. A `user.create.before` database hook rejects emails outside the allowlist. `validateSchema: false` skips per-request schema introspection. The hook rate-limits OAuth initiation before D1 access. It checks the live D1 session and the allowlist on every protected request. The `sveltekitCookies` plugin must stay **last**. `export const auth = createAuth(null!)` exists only for the `auth` CLI.
+- **Auth:** `src/lib/server/auth.ts` defines `createAuth(db)`, which wires better-auth (`better-auth/minimal`) with the drizzle sqlite adapter, username/password login (`disableSignUp: true`), admin plugin, and optional Google OAuth (`isGoogleAuthEnabled()` checks `GOOGLE_AUTH_ENABLED=true` plus `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`). A `user.create.before` database hook rejects OAuth emails outside the allowlist. `validateSchema: false` skips per-request schema introspection. The hook rate-limits auth start endpoints before D1 access. It checks the live D1 session on every protected request. The `sveltekitCookies` plugin must stay **last**. `export const auth = createAuth(null!)` exists only for the `auth` CLI.
 - **Mutations:** use form actions (`+page.server.ts`) with `fail()`/`redirect()` from `@sveltejs/kit`. Logout is `POST /logout` (`src/routes/logout/+server.ts`), and account deletion is the `?/delete` action in `(app)/more/delete` (typed `DELETE` confirmation, one `runBatch`). `handleError` (`src/hooks.server.ts`) logs one JSON line per 5xx/unknown failure and stays silent for `error(4xx)`; `src/routes/+error.svelte` and `src/routes/(app)/+error.svelte` render `ErrorState`. The catch-all `(app)/[...rest]` throws 404 so unknown URLs render inside the app shell.
 - **Hardening and observability:** `wrangler.jsonc` enables Workers Logs (all logs, 10% of traces). Security headers are set in the hook, **not** `_headers`: that file only covers static assets, and the adapter rewrites its `/_app/*` rules. CSP lives in the `csp` option of `vite.config.ts` and relies on `%sveltekit.nonce%` in `app.html`; the inline theme script is hand-written there because `mode-watcher`'s own injection renders through `{@html}` and cannot be hashed or nonced. Keep `<ModeWatcher disableHeadScriptInjection>` in sync with it. `/health` runs `select 1` for uptime checks.
 - **Atomic writes:** D1 has no interactive transactions. Multi-statement writes go through `runBatch()` (`src/lib/server/crm/batch.ts`, a D1 batch).
@@ -80,6 +80,8 @@ pnpm db:generate        # drizzle-kit generate → drizzle/NNNN_*.sql
 pnpm db:migrate:local   # apply to local D1 (daybook-db)
 pnpm db:migrate:remote  # apply to remote D1
 pnpm db:seed:local <email> # load demo data for an existing local account
+pnpm admin:create          # create (or --update-existing) an admin user in local D1
+pnpm admin:create:remote   # create (or --update-existing) an admin user in remote D1
 pnpm auth:schema        # regenerate src/lib/server/db/auth.schema.ts from auth config
 pnpm template:build     # rebuild the import template (after changing import headers, LAST_ACTIONS or limits)
 pnpm paraglide          # recompile messages (the vite plugin also does this on dev/build)
@@ -110,7 +112,7 @@ pnpm paraglide          # recompile messages (the vite plugin also does this on 
 
 - `src/hooks.server.ts`: request pipeline, auth gate and allowlist check, locals setup
 - `src/app.d.ts`: `App.Locals` (`user?`, `session?`, `db`, `auth`) and `App.PageState` (`item?`, the follow-up open in the phone's shallow-routed queue detail)
-- `src/env.ts`: env var declarations (`ORIGIN`, `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `ALLOWED_EMAILS`)
+- `src/env.ts`: env var declarations (`ORIGIN`, `BETTER_AUTH_SECRET`, `GOOGLE_AUTH_ENABLED`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `ALLOWED_EMAILS`)
 - `vite.config.ts`: SvelteKit plugin and adapter (there is **no** `svelte.config.js`), Paraglide plugin, Vitest config
 - `wrangler.jsonc`: worker `daybook`, D1 binding `DB` → `daybook-db`, `nodejs_als` flag
 - `drizzle.config.ts`: sqlite dialect, schema `src/lib/server/db/schema.ts`, out `drizzle/`

@@ -1,5 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { isAPIError } from 'better-auth/api';
+import { googleAuthEnabled } from '#lib/server/auth.ts';
 import {
 	isUsernameTaken,
 	loadAccountSecurity,
@@ -22,6 +23,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 	const security = await loadAccountSecurity(locals.db, u.id, s.id);
 	return {
 		title: m.account_title(),
+		googleEnabled: googleAuthEnabled,
 		accountUser: {
 			name: u.name,
 			email: u.email,
@@ -124,6 +126,9 @@ export const actions: Actions = {
 	},
 
 	linkGoogle: async ({ locals, request }) => {
+		if (!googleAuthEnabled) {
+			return fail(403, { action: 'linkGoogle' as const, failed: true });
+		}
 		const result = await locals.auth.api.linkSocialAccount({
 			body: {
 				provider: 'google',
