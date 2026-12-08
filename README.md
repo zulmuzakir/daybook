@@ -99,13 +99,13 @@ The worker is `daybook`. `wrangler.jsonc` binds `DB` to the D1 database `daybook
    pnpm exec wrangler login
    ```
 
-2. Create the database and copy the printed `database_id` into `d1_databases` in `wrangler.jsonc`:
+2. Create the database and note its `database_id`:
 
    ```sh
    pnpm exec wrangler d1 create daybook-db
    ```
 
-   The deploy fails without it. The id is not a secret; commit it. Keep the database name `daybook-db` so the scripts and the deploy workflow keep working.
+   Keep the database name `daybook-db` so the scripts and deploy workflow keep working. To keep `wrangler.jsonc` blank for open source, either pass `D1_DATABASE_ID` in CI (recommended) or copy `wrangler.jsonc` to a gitignored `wrangler.local.jsonc` for manual deploys. (On a private fork you can also paste `database_id` directly into `wrangler.jsonc`.)
 
 3. Apply the migrations to the remote database:
 
@@ -113,7 +113,16 @@ The worker is `daybook`. `wrangler.jsonc` binds `DB` to the D1 database `daybook
    pnpm db:migrate:remote
    ```
 
-4. Set each secret on the worker:
+4. Build and deploy (on your first deploy, deploy once so the `daybook` Worker exists before attaching secrets, or pass `--secrets-file` to `wrangler deploy`):
+
+   ```sh
+   pnpm build
+   pnpm exec wrangler deploy -c wrangler.local.jsonc
+   ```
+
+   _(If you put `database_id` directly in `wrangler.jsonc`, `pnpm deploy` works without `-c`.)_
+
+5. Set each secret on the worker:
 
    ```sh
    pnpm exec wrangler secret put ORIGIN
@@ -124,12 +133,6 @@ The worker is `daybook`. `wrangler.jsonc` binds `DB` to the D1 database `daybook
    ```
 
    `ORIGIN` is the production URL. Generate `BETTER_AUTH_SECRET` with `openssl rand -base64 32`. The production Google OAuth client must list `<production ORIGIN>/api/auth/callback/google` as a redirect URI.
-
-5. Build and deploy:
-
-   ```sh
-   pnpm deploy
-   ```
 
 ### Operating the deployment
 
@@ -143,12 +146,13 @@ The worker is `daybook`. `wrangler.jsonc` binds `DB` to the D1 database `daybook
 
 `.github/workflows/ci.yml` runs `pnpm check`, `pnpm lint`, `pnpm test` and `pnpm build` on every pull request. On a push to `main` it additionally applies the pending D1 migrations and deploys the worker.
 
-To enable deploys on your own repository, add two Actions secrets (Settings → Secrets and variables → Actions):
+To enable deploys on your own repository, add these Actions secrets/variables (Settings → Secrets and variables → Actions):
 
-| Secret                  | Value                                                                        |
-| ----------------------- | ---------------------------------------------------------------------------- |
-| `CLOUDFLARE_API_TOKEN`  | An API token with the **Workers Scripts: Edit** and **D1: Edit** permissions |
-| `CLOUDFLARE_ACCOUNT_ID` | Your Cloudflare account id, shown on the dashboard's Workers overview page   |
+| Name                    | Type               | Value                                                                                        |
+| ----------------------- | ------------------ | -------------------------------------------------------------------------------------------- |
+| `CLOUDFLARE_API_TOKEN`  | Secret             | An API token with the **Workers Scripts: Edit** and **D1: Edit** permissions                 |
+| `CLOUDFLARE_ACCOUNT_ID` | Secret             | Your Cloudflare account id, shown on the dashboard's Workers overview page                   |
+| `D1_DATABASE_ID`        | Secret or Variable | The `database_id` UUID from `wrangler d1 create daybook-db` (unless set in `wrangler.jsonc`) |
 
 Without `CLOUDFLARE_API_TOKEN` the deploy job skips and only the checks run, which is what happens on forks. The checks need no Cloudflare access, but `pnpm build` validates the five environment variables, so the workflow supplies throwaway placeholder values. They are never inlined into the bundle: the worker reads its real configuration at runtime.
 
