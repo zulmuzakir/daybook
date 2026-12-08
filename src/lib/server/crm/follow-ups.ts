@@ -14,7 +14,7 @@ import { pickHandled, type HandledOutcome } from '#lib/domain/handled.ts';
 import { planAfterOutcome, queueBucket, type QueueBucket } from '#lib/domain/follow-up.ts';
 import { renderTemplate, type TemplateVars } from '#lib/domain/template.ts';
 import type { CustomerStatus, FollowUpKind, ManualOutcome } from '#lib/domain/types.ts';
-import { batchSafe, runBatch, type Stmt } from './batch.ts';
+import { batchSafe, hasUniqueConstraintError, runBatch, type Stmt } from './batch.ts';
 import { latestOrderOn, productOrderOn, toLastOrder, type LastOrder } from './customers.ts';
 import { getRules } from './settings.ts';
 
@@ -465,41 +465,73 @@ export async function recordOutcome(
 	});
 	const activityId = crypto.randomUUID();
 	const nextFollowUpId = plan.next ? crypto.randomUUID() : null;
-	const stmts: Stmt[] = [
+	const now = new Date();
+	const stillOpen = owned(
+		crm,
+		followUp.ownerId,
+		eq(followUp.id, fu.id),
+		eq(followUp.status, 'open')
+	);
+	const loggedHere = sql`exists (select 1 from ${activity} a where a.owner_id = ${ownerId} and a.id = ${activityId})`;
+	const stmts: [Stmt, ...Stmt[]] = [
 		db
-			.update(followUp)
-			.set({ status: 'done', outcome: input.outcome, completedAt: new Date() })
-			.where(owned(crm, followUp.ownerId, eq(followUp.id, fu.id))),
-		db.insert(activity).values({
-			id: activityId,
-			ownerId,
-			customerId: fu.customerId,
-			type: 'outcome',
-			outcome: input.outcome,
-			body: input.note,
-			followUpId: fu.id,
-			userId: ownerId
-		})
+			.insert(activity)
+			.select(
+				db
+					.select({
+						id: sql<string>`${activityId}`.as('id'),
+						ownerId: followUp.ownerId,
+						customerId: followUp.customerId,
+						type: sql<'outcome'>`'outcome'`.as('type'),
+						outcome: sql<ManualOutcome>`${input.outcome}`.as('outcome'),
+						body: sql<string | null>`${input.note}`.as('body'),
+						followUpId: followUp.id,
+						orderId: sql`null`.as('order_id'),
+						userId: followUp.ownerId,
+						createdAt: sql<Date>`${now.getTime()}`.as('created_at')
+					})
+					.from(followUp)
+					.where(stillOpen)
+			)
+			.returning({ id: activity.id })
 	];
 	if (plan.customerStatus)
 		stmts.push(
 			db
 				.update(customer)
 				.set({ status: plan.customerStatus })
-				.where(owned(crm, customer.ownerId, eq(customer.id, fu.customerId)))
+				.where(owned(crm, customer.ownerId, eq(customer.id, fu.customerId), loggedHere))
 		);
+	stmts.push(
+		db
+			.update(followUp)
+			.set({ status: 'done', outcome: input.outcome, completedAt: now })
+			.where(stillOpen)
+	);
 	if (plan.next && nextFollowUpId)
 		stmts.push(
-			db.insert(followUp).values({
-				id: nextFollowUpId,
-				ownerId,
-				customerId: fu.customerId,
-				kind: plan.next.kind,
-				dueDate: plan.next.dueDate,
-				attempt: plan.next.attempt
-			})
+			db.insert(followUp).select(
+				db
+					.select({
+						id: sql<string>`${nextFollowUpId}`.as('id'),
+						ownerId: activity.ownerId,
+						customerId: activity.customerId,
+						kind: sql<FollowUpKind>`${plan.next.kind}`.as('kind'),
+						dueDate: sql<string>`${plan.next.dueDate}`.as('due_date'),
+						attempt: sql<number>`${plan.next.attempt}`.as('attempt'),
+						contactedAt: sql`null`.as('contacted_at'),
+						status: sql<'open'>`'open'`.as('status'),
+						outcome: sql`null`.as('outcome'),
+						completedAt: sql`null`.as('completed_at'),
+						orderId: sql`null`.as('order_id'),
+						createdAt: sql<Date>`${now.getTime()}`.as('created_at')
+					})
+					.from(activity)
+					.where(owned(crm, activity.ownerId, eq(activity.id, activityId)))
+			)
 		);
-	await runBatch(db, stmts);
+	const [logged] = await runBatch(db, stmts);
+	if ((logged as { id: string }[]).length === 0) error(409);
 	return {
 		ok: true,
 		nextDate: plan.next?.dueDate ?? null,
@@ -615,25 +647,40 @@ export async function snooze(
 	dueDate: string,
 	today: string
 ): Promise<{ ok: true; undo: SnoozeUndo } | { ok: false; errors: Record<string, string> }> {
-	const { db, ownerId } = crm;
+	const { db } = crm;
 	const fu = await getOpen(crm, followUpId);
 	if (dueDate < addDays(today, 1)) return { ok: false, errors: { dueDate: 'out_of_range' } };
 	const activityId = crypto.randomUUID();
-	await runBatch(db, [
+	const stillOpen = owned(
+		crm,
+		followUp.ownerId,
+		eq(followUp.id, fu.id),
+		eq(followUp.status, 'open')
+	);
+	const [logged] = await runBatch(db, [
 		db
-			.update(followUp)
-			.set({ dueDate })
-			.where(owned(crm, followUp.ownerId, eq(followUp.id, fu.id))),
-		db.insert(activity).values({
-			id: activityId,
-			ownerId,
-			customerId: fu.customerId,
-			type: 'snooze',
-			body: dueDate,
-			followUpId: fu.id,
-			userId: ownerId
-		})
+			.insert(activity)
+			.select(
+				db
+					.select({
+						id: sql<string>`${activityId}`.as('id'),
+						ownerId: followUp.ownerId,
+						customerId: followUp.customerId,
+						type: sql<'snooze'>`'snooze'`.as('type'),
+						outcome: sql`null`.as('outcome'),
+						body: sql<string>`${dueDate}`.as('body'),
+						followUpId: followUp.id,
+						orderId: sql`null`.as('order_id'),
+						userId: followUp.ownerId,
+						createdAt: sql<Date>`${Date.now()}`.as('created_at')
+					})
+					.from(followUp)
+					.where(stillOpen)
+			)
+			.returning({ id: activity.id }),
+		db.update(followUp).set({ dueDate }).where(stillOpen)
 	]);
+	if (logged.length === 0) error(409);
 	return {
 		ok: true,
 		undo: { followUpId: fu.id, activityId, dueDate, previousDueDate: fu.dueDate }
@@ -688,23 +735,35 @@ export async function schedule(
 		.get();
 	if (open) return { ok: false, status: 409, errors: {} };
 	const id = crypto.randomUUID();
-	await runBatch(db, [
-		db.insert(followUp).values({
-			id,
-			ownerId,
-			customerId,
-			kind: cust.status === 'lead' ? 'lead' : 'retry',
-			dueDate,
-			attempt: 1
-		}),
-		db.insert(activity).values({
-			ownerId,
-			customerId,
-			type: 'scheduled',
-			body: dueDate,
-			followUpId: id,
-			userId: ownerId
-		})
-	]);
+	try {
+		await runBatch(db, [
+			db.insert(followUp).values({
+				id,
+				ownerId,
+				customerId,
+				kind: cust.status === 'lead' ? 'lead' : 'retry',
+				dueDate,
+				attempt: 1
+			}),
+			db.insert(activity).values({
+				ownerId,
+				customerId,
+				type: 'scheduled',
+				body: dueDate,
+				followUpId: id,
+				userId: ownerId
+			})
+		]);
+	} catch (err) {
+		if (
+			hasUniqueConstraintError(
+				err,
+				/UNIQUE constraint failed: (?:follow_up\.owner_id, follow_up\.customer_id|index ['"]follow_up_one_open_idx['"])/i
+			)
+		) {
+			return { ok: false, status: 409, errors: {} };
+		}
+		throw err;
+	}
 	return { ok: true };
 }

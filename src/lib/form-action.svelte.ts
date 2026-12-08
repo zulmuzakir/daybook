@@ -131,15 +131,15 @@ export class FormAction {
 }
 
 /**
- * No status means the request never got a response (offline, timeout). 404 means the record was
- * closed or deleted elsewhere, so the page reloads its data to drop the stale row.
+ * No status means the request never got a response (offline, timeout). 404/409 means the record
+ * was closed, changed or deleted elsewhere, so the page reloads its data to drop the stale row.
  */
 export async function reportActionError(status: number | undefined) {
 	if (!status) {
 		toast.error(m.action_error_network());
 		return;
 	}
-	if (status === 404) {
+	if (status === 404 || status === 409) {
 		toast.error(m.action_error_gone());
 		await invalidateAll();
 		return;
