@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { version } from '$app/env';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { userPrefersMode } from 'mode-watcher';
@@ -160,4 +161,7 @@
 			</Button>
 		</form>
 	</div>
+	<p class="px-4 py-5 text-center text-xs text-muted-foreground num md:mx-7 md:max-w-xl md:px-0">
+		{m.app_version({ version })}
+	</p>
 </div>

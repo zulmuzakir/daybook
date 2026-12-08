@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { afterNavigate, beforeNavigate } from '$app/navigation';
-	import { page } from '$app/state';
+	import { page, updated } from '$app/state';
 	import BottomNav from '#lib/components/app-shell/bottom-nav.svelte';
 	import NavProgress from '#lib/components/app-shell/nav-progress.svelte';
 	import SideNav from '#lib/components/app-shell/side-nav.svelte';
@@ -18,15 +18,16 @@
 	let offlineTarget: URL | null = $state(null);
 
 	beforeNavigate((nav) => {
-		if (
-			navigator.onLine ||
-			!nav.to ||
-			nav.type === 'leave' ||
-			nav.to.url.origin !== location.origin
-		)
+		if (!nav.to || nav.type === 'leave' || nav.to.url.origin !== location.origin) return;
+		if (!navigator.onLine) {
+			nav.cancel();
+			offlineTarget = nav.to.url;
 			return;
-		nav.cancel();
-		offlineTarget = nav.to.url;
+		}
+		// Force a full load when a newer deploy is live so stale tabs don't fetch missing chunks.
+		if (updated.current && !nav.willUnload) {
+			location.href = nav.to.url.href;
+		}
 	});
 
 	afterNavigate(() => (offlineTarget = null));

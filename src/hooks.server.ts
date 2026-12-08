@@ -1,7 +1,7 @@
 import { getTextDirection } from '#lib/paraglide/runtime.js';
 import { paraglideMiddleware } from '#lib/paraglide/server.js';
 import { type Handle, type HandleServerError, sequence } from '@sveltejs/kit/hooks';
-import { building, dev } from '$app/env';
+import { building, dev, version } from '$app/env';
 import { env } from 'cloudflare:workers';
 import { createAuth, type AuthUser } from '#lib/server/auth.ts';
 import { limitAuthStart } from '#lib/server/oauth-limit.ts';
@@ -150,6 +150,8 @@ export const handleError: HandleServerError = ({ error, kind, event }) => {
 				event: 'request_error',
 				kind,
 				status: status ?? 500,
+				version,
+				workerVersionId: env.CF_VERSION_METADATA?.id || null,
 				method: event.request.method,
 				route: event.route.id,
 				userId: event.locals.user?.id ?? null,

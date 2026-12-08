@@ -155,7 +155,7 @@ The worker is `daybook`. `wrangler.jsonc` binds `DB` to the D1 database `daybook
 
 ### Operating the deployment
 
-- **Logs.** `wrangler.jsonc` enables Workers Logs: every request and log line, plus 10% of traces. Open the worker in the Cloudflare dashboard → **Logs** to query them. Every 5xx and unknown failure is logged as a single JSON line (`event: "request_error"`) with `kind`, `status`, route and `userId`; `error(4xx)` is treated as normal control flow and not logged.
+- **Logs.** `wrangler.jsonc` enables Workers Logs: every request and log line, plus 10% of traces. Open the worker in the Cloudflare dashboard → **Logs** to query them. Every 5xx and unknown failure is logged as a single JSON line (`event: "request_error"`) with `kind`, `status`, `version`, `workerVersionId`, route and `userId`; `error(4xx)` is treated as normal control flow and not logged.
 - **Health check.** `GET /health` returns `{"ok":true}` after a `select 1` against D1, or `503` when the database is unreachable. It is public (no session) so an uptime monitor can poll it.
 - **Headers.** Security headers (HSTS, `nosniff`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy`) are set in `src/hooks.server.ts` for every response, including the redirect to `/login`. CSP is emitted per page by SvelteKit from the `csp` option in `vite.config.ts`. `_headers` covers static assets only: on Workers, it never sees Worker-rendered HTML.
 - **Your data.** `/more` has **Export my data** (a JSON download of every row owned by the account) and **Delete account and data** (requires typing `DELETE`; removes the CRM rows and the account in one batch). Take an export before deleting — there is no undo.
@@ -163,7 +163,11 @@ The worker is `daybook`. `wrangler.jsonc` binds `DB` to the D1 database `daybook
 
 ### Automated deploys
 
-`.github/workflows/ci.yml` runs `pnpm check`, `pnpm lint`, `pnpm test` and `pnpm build` on every pull request. On a push to `main` it additionally applies the pending D1 migrations and deploys the worker.
+`.github/workflows/ci.yml` runs `pnpm check`, `pnpm lint`, `pnpm test` and `pnpm build` on every pull request and push to `main`.
+
+`.github/workflows/release-please.yml` runs Release Please on `main` using `release-please-config.json` and `.release-please-manifest.json` to maintain a release PR (`package.json` version and `CHANGELOG.md`) from Conventional Commits. Enable **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests** (or set a `RELEASE_PLEASE_TOKEN` repo secret) so the workflow can open release PRs.
+
+Merging a release PR triggers `.github/workflows/deploy.yml`, which verifies, applies pending remote D1 migrations, and deploys the worker. You can also trigger `.github/workflows/deploy.yml` manually from GitHub Actions (**Run workflow**) or by pushing a `v*` tag.
 
 To enable deploys on your own repository, add these Actions secrets/variables (Settings → Secrets and variables → Actions):
 
@@ -173,7 +177,7 @@ To enable deploys on your own repository, add these Actions secrets/variables (S
 | `CLOUDFLARE_ACCOUNT_ID` | Secret             | Your Cloudflare account id, shown on the dashboard's Workers overview page                   |
 | `D1_DATABASE_ID`        | Secret or Variable | The `database_id` UUID from `wrangler d1 create daybook-db` (unless set in `wrangler.jsonc`) |
 
-Without `CLOUDFLARE_API_TOKEN` the deploy job skips and only the checks run, which is what happens on forks. The checks need no Cloudflare access, but `pnpm build` validates the five environment variables, so the workflow supplies throwaway placeholder values. They are never inlined into the bundle: the worker reads its real configuration at runtime.
+Without `CLOUDFLARE_API_TOKEN` the deploy job skips and only the checks run, which is what happens on forks. The checks need no Cloudflare access, but `pnpm build` validates the required environment variables, so the workflow supplies throwaway placeholder values. They are never inlined into the bundle: the worker reads its real configuration at runtime.
 
 ### Fork and self-host
 

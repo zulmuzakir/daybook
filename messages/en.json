@@ -1,6 +1,7 @@
 {
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"app_name": "Daybook",
+	"app_version": "Version {version}",
 	"login_subtitle": "Sign in with your username, email, or Google account.",
 	"login_subtitle_password": "Sign in with your username or email.",
 	"login_google": "Sign in with Google",
