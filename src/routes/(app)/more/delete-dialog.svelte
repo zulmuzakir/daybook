@@ -1,15 +1,29 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { resolve } from '$app/paths';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
+	import { toast } from 'svelte-sonner';
+	import BusyLabel from '#lib/components/busy-label.svelte';
 	import ResponsiveDialog from '#lib/components/responsive-dialog.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import { FormAction } from '#lib/form-action.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let { open = $bindable(false) }: { open?: boolean } = $props();
 
 	// The server requires the literal word: a second, deliberate action beyond the dialog itself.
-	let typed = $state('');
+	let typed = $derived.by(() => {
+		void open;
+		return '';
+	});
 	const confirmed = $derived(typed.trim() === 'DELETE');
+	const del = new FormAction(async ({ result, update }) => {
+		if (result.type === 'failure') {
+			toast.error(result.data?.invalid ? m.error_invalid() : m.action_error_server());
+			return;
+		}
+		await update();
+	});
 </script>
 
 <ResponsiveDialog bind:open confirm title={m.account_delete_title()}>
@@ -43,15 +57,21 @@
 			>
 				{m.cancel()}
 			</Button>
-			<form method="post" action="?/delete" use:enhance class="contents">
+			<form
+				method="post"
+				action="{resolve('/(app)/more/delete')}?/delete"
+				use:enhance={del.enhance}
+				class="contents"
+			>
 				<input type="hidden" name="confirm" value={typed} />
 				<Button
 					type="submit"
 					variant="destructive-solid"
-					disabled={!confirmed}
+					disabled={!confirmed || del.pending}
+					aria-busy={del.pending}
 					class="h-12 w-full font-semibold md:h-11 md:w-auto desk:h-11"
 				>
-					{m.account_delete_action()}
+					<BusyLabel busy={del.pending}>{m.account_delete_action()}</BusyLabel>
 				</Button>
 			</form>
 		</div>
