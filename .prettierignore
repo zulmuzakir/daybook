@@ -9,6 +9,8 @@ bun.lockb
 /static/
 /drizzle/
 /worker-configuration.d.ts
+/CHANGELOG.md
+/.release-please-manifest.json
 
 # Inlang generated files
 /project.inlang/*

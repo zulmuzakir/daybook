@@ -1,9 +1,31 @@
+import { execSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import tailwindcss from '@tailwindcss/vite';
 import adapter from '@sveltejs/adapter-cloudflare';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { formatAppVersion } from './src/lib/version.ts';
+
+function resolveAppVersion(): string {
+	const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as {
+		version?: string;
+	};
+	let sha = process.env.GITHUB_SHA ?? process.env.CF_PAGES_COMMIT_SHA ?? '';
+	if (!sha) {
+		try {
+			sha = execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] })
+				.toString()
+				.trim();
+		} catch {
+			sha = '';
+		}
+	}
+	return formatAppVersion(pkg.version ?? '0.0.0', sha);
+}
+
+const appVersion = resolveAppVersion();
 
 function resolveDevPort(): number {
 	const env = loadEnv(
@@ -28,6 +50,9 @@ export default defineConfig({
 	plugins: [
 		tailwindcss(),
 		sveltekit({
+			version: {
+				name: appVersion
+			},
 			compilerOptions: {
 				// Force runes mode for the project, except for libraries. Can be removed in svelte 6.
 				runes: ({ filename }) =>
