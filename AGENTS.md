@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-**Daybook** (package `daybook`; the Worker is `daybook` and the D1 database `daybook-db`) is an early-stage CRM. It is a SvelteKit 3 / Svelte 5 app deployed to **Cloudflare Workers** with a **D1** (SQLite) database. It has Google sign-in (better-auth) and two locales, Indonesian (default) and English, through Paraglide. It is a CS follow-up CRM for a consumable product: daily follow-up queue (`/`), customers, orders (each order schedules the next reorder follow-up), insights, settings (products, rules, WhatsApp templates), Excel import (`/import`) and `/more` (the phone's "Lainnya" page: remaining nav items and preferences). WhatsApp messages are sent through `wa.me` links (`waLink()` in `src/lib/domain/phone.ts`); there is no WhatsApp API integration. Sign-in is limited to the `ALLOWED_EMAILS` allowlist.
+**Daybook** (package `daybook`; the Worker is `daybook` and the D1 database `daybook-db`) is an early-stage CRM. It is a SvelteKit 3 / Svelte 5 app deployed to **Cloudflare Workers** with a **D1** (SQLite) database. It uses `better-auth` for username/password sign-in and optional Google OAuth, and two locales, Indonesian (default) and English, through Paraglide. It is a CS follow-up CRM for a consumable product: daily follow-up queue (`/`), customers, orders (each order schedules the next reorder follow-up), insights, settings (products, rules, WhatsApp templates), Excel import (`/import`), admin user management (`/admin`), and `/more` (the phone's "Lainnya" page: remaining nav items, account security `/more/account`, data export `/more/export`, and preferences). WhatsApp messages are sent through `wa.me` links (`waLink()` in `src/lib/domain/phone.ts`); there is no WhatsApp API integration. Normal accounts are managed in D1 by admins (via `/admin` or `pnpm admin:create`); `ALLOWED_EMAILS` is an optional bootstrap/recovery admin allowlist for Google OAuth.
 
 ## Architecture & Data Flow
 
@@ -12,18 +12,18 @@ flowchart LR
   P --> A[handleAuth]
   A -->|env.DB from cloudflare:workers| DB[locals.db = getDb]
   DB --> AU[locals.auth = createAuth]
-  AU --> S{session with<br/>allowed email?}
-  S -->|no + not public| L["303 → /login<br/>(?error=not_allowed if email not allowed)"]
+  AU --> S{active session?}
+  S -->|no + not public| L["303 → /login<br/>(?error=banned if banned)"]
   S -->|yes / public| H[svelteKitHandler → routes]
   H --> LD["(app)/+layout.server.ts → data.user, data.queueCount"]
 ```
 
 - **Single hook pipeline:** `src/hooks.server.ts` runs `sequence(handleParaglide, handleAuth)`.
 - **Per-request services:** the hook creates the DB and auth instances and stores them on `locals`. Do not create module-level singletons: the D1 binding is only available per request.
-  For CRM code, use `requireCrm(locals)`. The hook derives the scope from the accepted session's immutable `user.id`. All CRM reads and mutations are owner-scoped; the allowlist only grants sign-in, not shared access. Authenticated app responses are `private, no-store`.
-- **Auth gating is centralized in the hook.** Only `/api/auth/*`, route id `/login` and route id `/health` are public. Everything else redirects to `/login` when there is no session. A session only counts if its email passes `isAllowedEmail()` (`src/lib/server/allowed-emails.ts`); a valid Google session whose email is not allowed is sent to `/login?error=not_allowed`. `(app)/+layout.server.ts` relies on this and uses `locals.user!`. If you add a public route, update `isPublic` in the hook.
+  For CRM code, use `requireCrm(locals)`. The hook derives `locals.crm` from the accepted session's immutable `user.id`. All CRM reads and mutations are owner-scoped; `ALLOWED_EMAILS` only grants bootstrap/recovery admin access, not shared CRM access. Authenticated `(app)` responses are `private, no-store`.
+- **Auth gating is centralized in the hook.** Public access is controlled by `isPublicRoute()` (`src/lib/server/public-routes.ts`): `/api/auth/*` (`AUTH_BASE_PATH`) and route ids `/login`, `/health`, `/privacy`, and `/terms`. Everything else redirects to `/login` when there is no active session (`isUserActive()` checks that the user is not banned or their ban has expired; banned users with a remaining session cookie are sent to `/login?error=banned`). Users whose email matches `ALLOWED_EMAILS` are auto-promoted to `admin`. `(app)/+layout.server.ts` relies on this and uses `locals.user!`. If you add a public route, update `PUBLIC_ROUTE_IDS` in `src/lib/server/public-routes.ts`.
 - **Bindings:** read them with `import { env } from 'cloudflare:workers'`, not `event.platform`. Secrets come from `$app/env/private` and are declared in `src/env.ts` with `defineEnvVars`. When you add a new env var, declare it there and in `.env.example`.
-- **Auth:** `src/lib/server/auth.ts` defines `createAuth(db)`, which wires better-auth (`better-auth/minimal`) with the drizzle sqlite adapter, username/password login (`disableSignUp: true`), admin plugin, and optional Google OAuth (`isGoogleAuthEnabled()` checks `GOOGLE_AUTH_ENABLED=true` plus `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`). A `user.create.before` database hook rejects OAuth emails outside the allowlist. `validateSchema: false` skips per-request schema introspection. The hook rate-limits auth start endpoints before D1 access. It checks the live D1 session on every protected request. The `sveltekitCookies` plugin must stay **last**. `export const auth = createAuth(null!)` exists only for the `auth` CLI.
+- **Auth:** `src/lib/server/auth.ts` defines `createAuth(db)`, which wires better-auth (`better-auth/minimal`) with the drizzle sqlite adapter, username/password login (`disableSignUp: true`, custom hashing in `src/lib/server/password.ts`), `username` and `admin` plugins, and optional Google OAuth (`isGoogleAuthEnabled()` checks `GOOGLE_AUTH_ENABLED=true` plus `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`). `validateUserInfo` and `databaseHooks.user.create.before` reject non-admin user creation outside `ALLOWED_EMAILS` and promote `ALLOWED_EMAILS` users to `admin`. `accountLinking.disableImplicitLinking` is enabled, `validateSchema: false` skips per-request schema introspection, and `session.cookieCache` is off so bans and revoked sessions take effect immediately. The hook rate-limits auth start endpoints (`env.OAUTH_START_LIMITER`) before D1 access. The `sveltekitCookies` plugin must stay **last**. `export const auth = createAuth(null!)` exists only for the `auth` CLI.
 - **Mutations:** use form actions (`+page.server.ts`) with `fail()`/`redirect()` from `@sveltejs/kit`. Logout is `POST /logout` (`src/routes/logout/+server.ts`), and account deletion is the `?/delete` action in `(app)/more/delete` (typed `DELETE` confirmation, one `runBatch`). `handleError` (`src/hooks.server.ts`) logs one JSON line per 5xx/unknown failure and stays silent for `error(4xx)`; `src/routes/+error.svelte` and `src/routes/(app)/+error.svelte` render `ErrorState`. The catch-all `(app)/[...rest]` throws 404 so unknown URLs render inside the app shell.
 - **Hardening and observability:** `wrangler.jsonc` enables Workers Logs (all logs, 10% of traces). Security headers are set in the hook, **not** `_headers`: that file only covers static assets, and the adapter rewrites its `/_app/*` rules. CSP lives in the `csp` option of `vite.config.ts` and relies on `%sveltekit.nonce%` in `app.html`; the inline theme script is hand-written there because `mode-watcher`'s own injection renders through `{@html}` and cannot be hashed or nonced. Keep `<ModeWatcher disableHeadScriptInjection>` in sync with it. `/health` runs `select 1` for uptime checks.
 - **Atomic writes:** D1 has no interactive transactions. Multi-statement writes go through `runBatch()` (`src/lib/server/crm/batch.ts`, a D1 batch).
@@ -38,15 +38,15 @@ flowchart LR
 - Each owner has one `setting` row and one `message_template` row per follow-up kind. Template placeholders: `{nama}`, `{cs}`, `{produk}` (`src/lib/domain/template.ts`). Migration `0005` provisions the default product, rules and templates on account insertion and backfills existing auth users; it refuses to migrate non-default legacy CRM data instead of assigning it to an account. Migration `0006` replaces the former branded default product with a neutral `default:<owner_id>` / "Produk utama" at price 0 for existing accounts and recreates the provisioning trigger. There is no product branding in the schema or the seed.
 - Monthly follow-up conversion in `src/lib/server/crm/insights.ts` counts distinct customers with a logged `wa_sent` in the selected Jakarta month. A contacted customer converts if they place an order on a contact date or within the following 14 calendar days, even across months. The rate excludes future-dated orders and stays provisional through day 14 after the last contact. The messages KPI counts every `wa_sent`.
 - `resolve()` takes route ids including the group: `resolve('/(app)/customers')`.
-- Add env var `ALLOWED_EMAILS` (comma-separated, case-insensitive); production: `wrangler secret put ALLOWED_EMAILS`.
+- `ALLOWED_EMAILS` is optional (comma-separated bootstrap/recovery admin Google emails, case-insensitive); production: `wrangler secret put ALLOWED_EMAILS`.
 
 ## Key Directories
 
 | Path                                      | Purpose                                                                                                                                           |
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/routes/(app)/`                       | Authenticated area (layout with `side-nav` on desktop, `bottom-nav` on phone; language and theme in the user menu and `/more`)                    |
-| `src/routes/login/`, `src/routes/logout/` | Public sign-in (form action `?/google`), sign-out endpoint                                                                                        |
-| `src/lib/server/`                         | Server-only: `auth.ts`, `allowed-emails.ts`, `db/index.ts` (`getDb`, `Db` type), `db/schema.ts` (re-exports `auth.schema.ts` and `crm.schema.ts`) |
+| `src/routes/login/`, `src/routes/logout/` | Public sign-in (form actions `?/password`, `?/google`), sign-out endpoint; `/privacy`, `/terms`, and `/health` are also public                    |
+| `src/lib/server/`                         | Server-only: `auth.ts`, `account-admin.ts`, `admin-bootstrap.ts`, `allowed-emails.ts`, `public-routes.ts`, `password.ts`, `oauth-limit.ts`, `db/` |
 | `src/lib/server/crm/`                     | CRM queries and mutations, valibot form schemas (`schemas.ts`, `form.ts`), shared follow-up actions (`follow-up-actions.ts`)                      |
 | `src/lib/server/db/auth.schema.ts`        | **Generated** by `pnpm auth:schema`. Do not hand-edit                                                                                             |
 | `src/lib/domain/`                         | Pure, client-safe domain logic and enums (`types.ts`), with colocated tests                                                                       |
@@ -110,11 +110,11 @@ pnpm paraglide          # recompile messages (the vite plugin also does this on 
 
 ## Important Files
 
-- `src/hooks.server.ts`: request pipeline, auth gate and allowlist check, locals setup
-- `src/app.d.ts`: `App.Locals` (`user?`, `session?`, `db`, `auth`) and `App.PageState` (`item?`, the follow-up open in the phone's shallow-routed queue detail)
-- `src/env.ts`: env var declarations (`ORIGIN`, `BETTER_AUTH_SECRET`, `GOOGLE_AUTH_ENABLED`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `ALLOWED_EMAILS`)
+- `src/hooks.server.ts`: request pipeline, auth gate, active-session/ban check, `locals` setup, and `handleError`
+- `src/app.d.ts`: `App.Locals` (`user?`, `session?`, `db`, `crm?`, `auth`) and `App.PageState` (`item?`, the follow-up open in the phone's shallow-routed queue detail)
+- `src/env.ts`: env var declarations (`ORIGIN`, `BETTER_AUTH_SECRET`, and optional `GOOGLE_AUTH_ENABLED`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `ALLOWED_EMAILS`)
 - `vite.config.ts`: SvelteKit plugin and adapter (there is **no** `svelte.config.js`), deterministic build `version` (`package.json` + commit SHA), Paraglide plugin, Vitest config
-- `wrangler.jsonc`: worker `daybook`, D1 binding `DB` → `daybook-db`, `CF_VERSION_METADATA` version binding, `nodejs_als` flag
+- `wrangler.jsonc`: worker `daybook`, D1 binding `DB` → `daybook-db`, `OAUTH_START_LIMITER` rate limit, `CF_VERSION_METADATA` version binding, `nodejs_als` flag
 - `drizzle.config.ts`: sqlite dialect, schema `src/lib/server/db/schema.ts`, out `drizzle/`
 - `src/lib/server/db/crm.schema.ts`: CRM tables (`product`, `customer`, `customer_order`, `follow_up`, `activity`, `setting`, `message_template`)
 - `project.inlang/settings.json`: locales `["id","en"]`, base `id`
@@ -129,7 +129,7 @@ pnpm paraglide          # recompile messages (the vite plugin also does this on 
 
 ## Testing & QA
 
-- Vitest 4 is configured with one `server` project (node environment) that includes `src/**/*.{test,spec}.{js,ts}`. `*.svelte.{test,spec}.{js,ts}` files are excluded, and no browser or component test setup exists (no jsdom or Playwright).
+- Vitest 5 is configured with one `server` project (node environment) that includes `src/**/*.{test,spec}.{js,ts}`. `*.svelte.{test,spec}.{js,ts}` files are excluded, and no browser or component test setup exists (no jsdom or Playwright).
 - Put tests next to the source they cover, e.g. `src/lib/domain/follow-up.test.ts`. Import `describe`, `it`, and `expect` from `vitest`; globals are off. `expect.requireAssertions` is on, so a test with no assertions fails.
 - Run a single file with `pnpm vitest --run src/lib/domain/follow-up.test.ts`.
-- There is no coverage config and no CI. Before finishing a change, run `pnpm check`, `pnpm lint`, and `pnpm test`.
+- There is no coverage config. Before finishing a change, run `pnpm check`, `pnpm lint`, and `pnpm test`.
