@@ -63,6 +63,12 @@ jobs:
       - name: Install dependencies
         if: steps.guard.outputs.enabled == 'true'
         run: pnpm install --frozen-lockfile
+      - name: Verify
+        if: steps.guard.outputs.enabled == 'true'
+        run: |
+          pnpm check
+          pnpm lint
+          pnpm test
       - name: Configure D1 database_id
         if: steps.guard.outputs.enabled == 'true'
         run: |
@@ -92,12 +98,6 @@ jobs:
             process.exit(1);
           }
           EOF
-      - name: Verify
-        if: steps.guard.outputs.enabled == 'true'
-        run: |
-          pnpm check
-          pnpm lint
-          pnpm test
       - name: Build
         if: steps.guard.outputs.enabled == 'true'
         run: pnpm build
