@@ -49,6 +49,11 @@
 
 	const errors = $derived(form?.errors ?? {});
 	const hasDetailErrors = $derived(Boolean(errors.totalPaid || errors.note));
+	// The user can open and close the extra fields; a failed save with detail errors opens them.
+	let detailsOpen = $derived.by(() => {
+		void form;
+		return hasDetailErrors;
+	});
 	const errorCount = $derived(Object.keys(errors).length);
 	// A dropped connection keeps the form as typed and says so here, with a retry button.
 	const save = new FormAction(({ update }) => update({ reset: false }), {
@@ -274,7 +279,7 @@
 
 					<details
 						class="group disclosure rounded-[8px] border border-rule bg-card"
-						open={hasDetailErrors}
+						bind:open={detailsOpen}
 					>
 						<summary
 							class="flex h-[52px] cursor-pointer list-none items-center justify-between gap-3 rounded-[8px] px-4 focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none [&::-webkit-details-marker]:hidden"
